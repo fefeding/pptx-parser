@@ -32,6 +32,9 @@ import type {
     PdfTableCellObject
 } from '../pdf/types';
 import type {
+    PptxChartElement,
+    PptxDiagramElement,
+    PptxDiagramShape,
     PptxDocument,
     PptxElement,
     PptxFill,
@@ -42,7 +45,8 @@ import type {
     PptxTableElement,
     PptxTableCell,
     PptxTextElement,
-    PptxTextRun
+    PptxTextRun,
+    PptxVideoElement
 } from '../..';
 
 /** 解析器导出的坐标单位是 px（96dpi，16:9 幻灯片为 1280×720），PDF 用 pt */
@@ -980,6 +984,122 @@ function tableToElement(el: PptxTableElement): PdfElement {
     };
 }
 
+// ---- 图表 / 图示 / 视频兜底渲染 ----
+
+const CHART_PALETTE = ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47'];
+
+/** 小号文本（px 坐标由 textToElements 转成 pt） */
+function smallText(x: number, y: number, width: number, text: string, fontSize = 11, color = '#404040'): PdfElement[] {
+    return textToElements({
+        type: 'text',
+        x, y, width, height: fontSize * 1.6,
+        text, fontSize, color
+    } as unknown as PptxTextElement);
+}
+
+/**
+ * 图表兜底：PDF 直排没有 ECharts，用矩形柱条还原数值与类别。
+ * 柱形/条形/饼图/折线都按首个数值系列画柱条；没有数据时退化为标题文本。
+ */
+function chartToElements(ch: PptxChartElement, dx: number, dy: number): PdfElement[] {
+    const x = ch.x + dx, y = ch.y + dy;
+    const out: PdfElement[] = [{
+        type: 'rect',
+        x: x * PX_TO_PT, y: y * PX_TO_PT,
+        width: ch.width * PX_TO_PT, height: ch.height * PX_TO_PT,
+        stroke: '#c8c8c8', lineWidth: 0.5
+    }];
+    if (ch.title) out.push(...smallText(x + 6, y + 4, ch.width - 12, ch.title, 14, '#222222'));
+    const series = ch.series?.find((s) => s.values?.length) ?? ch.series?.[0];
+    const values = (series?.values ?? []).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    if (!values.length) {
+        out.push(...smallText(x + 8, y + (ch.title ? 30 : 8), ch.width - 16, `[Chart: ${ch.title || ch.chartType || 'chart'}]`));
+        return out;
+    }
+
+    const horizontal = ch.barDir === 'bar' || String(ch.chartType).toLowerCase().includes('bar');
+    const plotX = x + 12, plotY = y + (ch.title ? 34 : 12);
+    const plotW = Math.max(1, ch.width - 24);
+    const plotH = Math.max(1, ch.height - (ch.title ? 52 : 24));
+    const max = Math.max(...values.map(Math.abs), 1);
+    const step = (horizontal ? plotH : plotW) / values.length;
+    const thickness = Math.max(2, step * 0.72);
+    const baseColor = normalizeColor(series?.color) || CHART_PALETTE[0];
+    values.forEach((v, i) => {
+        const len = Math.max(0.5, (Math.abs(v) / max) * (horizontal ? plotW : plotH));
+        const pointColor = normalizeColor(series?.pointColors?.[i] as string | undefined) || baseColor;
+        out.push(horizontal
+            ? {
+                type: 'rect', x: plotX * PX_TO_PT, y: (plotY + i * step + (step - thickness) / 2) * PX_TO_PT,
+                width: len * PX_TO_PT, height: thickness * PX_TO_PT, fill: pointColor
+            }
+            : {
+                type: 'rect', x: (plotX + i * step + (step - thickness) / 2) * PX_TO_PT,
+                y: (plotY + plotH - len) * PX_TO_PT,
+                width: thickness * PX_TO_PT, height: len * PX_TO_PT, fill: pointColor
+            });
+        const label = ch.categories?.[i];
+        if (label != null && thickness >= 10) {
+            out.push(...(horizontal
+                ? smallText(x + 2, plotY + i * step, 10, String(label), 8)
+                : smallText(plotX + i * step, plotY + plotH + 2, Math.max(8, step), String(label), 8)));
+        }
+    });
+    if (ch.legend && series?.name) out.push(...smallText(x + 8, y + ch.height - 14, ch.width - 16, series.name, 9));
+    return out;
+}
+
+/** 图示兜底：优先还原 drawingN.xml 缓存形状（节点 + 连线），否则列出节点文字 */
+function diagramToElements(d: PptxDiagramElement, dx: number, dy: number): PdfElement[] {
+    const out: PdfElement[] = [];
+    const shapes = d.shapes || [];
+    for (const s of shapes as PptxDiagramShape[]) {
+        const bx = d.x + dx + s.x, by = d.y + dy + s.y;
+        const base = { x: bx, y: by, width: s.width, height: s.height };
+        const st = String(s.prst || '').toLowerCase();
+        out.push(...shapeToElements({
+            ...base,
+            type: 'shape',
+            shapeType: s.connector ? (st || 'straightConnector1') : (st || 'rect'),
+            fill: s.connector ? 'none' : s.fill,
+            line: s.lineColor ? { color: s.lineColor, width: s.lineWidth ?? 1 } : undefined,
+            adjust: s.adjust
+        } as unknown as PptxShapeElement));
+        if (!s.connector && s.text) {
+            out.push(...textToElements({
+                ...base,
+                type: 'text',
+                text: s.text,
+                fontSize: s.fontSize ?? 12,
+                color: s.color,
+                valign: 'middle',
+                paragraphs: [{ runs: [{ text: s.text, fontSize: s.fontSize ?? 12, color: s.color }], align: 'center' }]
+            } as unknown as PptxTextElement));
+        }
+    }
+    if (!shapes.length && d.texts?.length) {
+        out.push(...smallText(d.x + dx, d.y + dy, d.width, d.texts.join('\n')));
+    }
+    return out;
+}
+
+/** 视频兜底：有海报图则画海报，否则画一个带说明的占位框 */
+function videoToElements(v: PptxVideoElement, dx: number, dy: number): PdfElement[] {
+    const x = v.x + dx, y = v.y + dy;
+    const poster = v.poster?.data || v.poster?.src;
+    if (poster && typeof poster === 'string') {
+        return [{
+            type: 'image', src: poster,
+            x: x * PX_TO_PT, y: y * PX_TO_PT,
+            width: v.width * PX_TO_PT, height: v.height * PX_TO_PT
+        }];
+    }
+    return [
+        { type: 'rect', x: x * PX_TO_PT, y: y * PX_TO_PT, width: v.width * PX_TO_PT, height: v.height * PX_TO_PT, stroke: '#c8c8c8', lineWidth: 0.5 },
+        ...smallText(x + 8, y + 8, v.width - 16, `[Video: ${v.extension || 'media'}]`)
+    ];
+}
+
 // ---- 元素收集 ----
 
 /**
@@ -1036,9 +1156,17 @@ function collectElements(
                 }
                 break;
             }
+            case 'chart':
+                out.push(...chartToElements(el as PptxChartElement, dx, dy));
+                break;
+            case 'diagram':
+                out.push(...diagramToElements(el as PptxDiagramElement, dx, dy));
+                break;
+            case 'video':
+                out.push(...videoToElements(el as PptxVideoElement, dx, dy));
+                break;
             default:
-                // chart / diagram / video 等：PDF 直排暂不绘制（图表数据在
-                // pptx -> md/html/docx 路径仍有呈现）
+                // 未知/原始元素仍由 __raw 在其它转换路径呈现；PDF 直排无法还原其内容。
                 break;
         }
     }

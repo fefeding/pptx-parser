@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // 回归：组合(group)内的子元素被选中时，zOrder 应在其所属 group 内部重排，而非静默失效
 import { describe, it, expect } from 'vitest';
-import { createStore, createActions } from '../dist/ppt-parser.browser.js';
+import { createStore, createActions } from '../src/index';
 
 function mkStore() {
   const store = createStore({ storage: undefined });

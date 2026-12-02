@@ -22,6 +22,8 @@ export type WebviewToHost =
   | { type: 'sync'; bytes: string | null; dirty: boolean }
   /** Reply to `flush` when there is nothing to serialize (e.g. preview mode). */
   | { type: 'flushDone' }
+  /** Serialization failed during a save handshake; the host must abort the write. */
+  | { type: 'syncError'; message: string }
   | { type: 'save' }
   /** Webview changed a persisted viewer setting; the host writes it to VS Code configuration. */
   | { type: 'config'; patch: Partial<ViewerConfig> }
@@ -48,10 +50,13 @@ export type HostToWebview =
   | {
     type: 'init';
     mode: EditorMode;
-    /** Original file bytes (base64) — preview mode renders these faithfully. */
-    originalBytes: string;
+    /** Original file bytes (base64); omitted when identical to `bytes` to halve startup transfer. */
+    originalBytes?: string;
     /** Latest bytes (base64); equals originalBytes until the webview reports an edit. */
     bytes: string;
+    /** Webview URIs + CSP nonce for lazily loading ECharts only when the file has charts. */
+    chartLibs: { echarts: string; echartsGl: string };
+    nonce: string;
     title: string;
     /** True when the document has unsaved changes (drives the webview's dirty dot). */
     dirty: boolean;

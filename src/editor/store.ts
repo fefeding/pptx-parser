@@ -247,7 +247,12 @@ export class EditorStore {
     canRedo() { return this.redoStack.length > 0; }
 
     setDoc(doc: any, opts: any = {}) {
-        if (!opts.noHistory && this.doc) {
+        // `noHistory` means "replace the document wholesale": any prior snapshot would
+        // otherwise restore a document from before the import/mode switch.
+        if (opts.noHistory) {
+            this.undoStack.length = 0;
+            this.redoStack.length = 0;
+        } else if (this.doc) {
             this.undoStack.push(JSON.stringify(this.doc));
             this.redoStack.length = 0;
         }

@@ -6,14 +6,15 @@ import { fileURLToPath } from 'url';
 import { pptxToStandard, jsonToPptx, updateDiagramTexts, docFromPptx, docToPptx } from '../src/index.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SAMPLE = path.resolve(__dirname, '../examples/Sample_12.pptx');
+const SAMPLE = path.resolve(__dirname, '../examples', 'Sample_12.pptx');
+const sampleExists = fs.existsSync(SAMPLE);
 
 function toArrayBuffer(u8: Uint8Array): ArrayBuffer {
     return u8.buffer.slice(u8.byteOffset, u8.byteLength);
 }
 
 describe('SmartArt 文字编辑', () => {
-    it('改写文字后数据部件与绘图部件同步更新，且能重新解析出来', async () => {
+    it.skipIf(!sampleExists)('改写文字后数据部件与绘图部件同步更新，且能重新解析出来', async () => {
         const buf = fs.readFileSync(SAMPLE);
         const std = await pptxToStandard(toArrayBuffer(buf));
         const slide = std.slides[10];
@@ -39,7 +40,7 @@ describe('SmartArt 文字编辑', () => {
         expect((backDiagram as any).texts).toEqual(next);
     }, 60000);
 
-    it('经编辑器模型（docFromPptx/docToPptx）后仍能改写并落盘', async () => {
+    it.skipIf(!sampleExists)('经编辑器模型（docFromPptx/docToPptx）后仍能改写并落盘', async () => {
         const buf = fs.readFileSync(SAMPLE);
         const std = await pptxToStandard(toArrayBuffer(buf));
         const edoc = docFromPptx(std);

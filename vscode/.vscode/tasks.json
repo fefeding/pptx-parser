@@ -13,16 +13,10 @@
       "script": "dev",
       "problemMatcher": {
         "owner": "esbuild-watch",
-        "pattern": {
-          "regexp": "^\\[watch\\] build finished.*$",
-          "file": 1,
-          "location": 2,
-          "message": 3
-        },
         "background": {
           "activeOnStart": true,
           "beginsPattern": "^\\[esbuild\\] watching for changes",
-          "endsPattern": "^\\[watch\\] build finished"
+          "endsPattern": "^\\[esbuild\\] build complete\\."
         }
       },
       "isBackground": true,

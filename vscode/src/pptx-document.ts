@@ -26,6 +26,9 @@ export class PptxCustomDocument implements vscode.CustomDocument {
 
   private _originalBytes!: Uint8Array; // file bytes as loaded from disk
   private _currentBytes!: Uint8Array; // latest bytes (webview output after edits, else original)
+  // Base64 is cached so repeated init/snapshot calls don't re-encode large files.
+  private _originalBase64!: string;
+  private _currentBase64!: string;
   private _dirty = false;
   private _mode: EditorMode = 'preview';
 
@@ -38,6 +41,8 @@ export class PptxCustomDocument implements vscode.CustomDocument {
     const bytes = await vscode.workspace.fs.readFile(uri);
     doc._originalBytes = bytes;
     doc._currentBytes = bytes;
+    doc._originalBase64 = Buffer.from(bytes).toString('base64');
+    doc._currentBase64 = doc._originalBase64;
     return doc;
   }
 
@@ -57,6 +62,7 @@ export class PptxCustomDocument implements vscode.CustomDocument {
    * `bytes === null` means the editor discarded its edits (back to the imported state).
    */
   setBytes(bytes: string | null): void {
+    this._currentBase64 = bytes || this._originalBase64;
     this._currentBytes = bytes ? Buffer.from(bytes, 'base64') : this._originalBytes;
     this.setDirty(true);
   }
@@ -67,12 +73,12 @@ export class PptxCustomDocument implements vscode.CustomDocument {
     this._onDidChange.fire({ contentChanged: dirty });
   }
 
-  /** Payload for the webview: original bytes (faithful preview) + latest bytes. */
-  snapshot(): { mode: EditorMode; originalBytes: string; bytes: string } {
+  /** Payload for the webview. `originalBytes` is omitted when it equals the current bytes. */
+  snapshot(): { mode: EditorMode; originalBytes?: string; bytes: string } {
     return {
       mode: this._mode,
-      originalBytes: Buffer.from(this._originalBytes).toString('base64'),
-      bytes: Buffer.from(this._currentBytes).toString('base64')
+      originalBytes: this._originalBase64 === this._currentBase64 ? undefined : this._originalBase64,
+      bytes: this._currentBase64
     };
   }
 
@@ -82,6 +88,7 @@ export class PptxCustomDocument implements vscode.CustomDocument {
     await vscode.workspace.fs.writeFile(dest, this._currentBytes);
     if (!targetUri) {
       this._originalBytes = this._currentBytes;
+      this._originalBase64 = this._currentBase64;
       this.setDirty(false);
       this._onDidSave.fire();
     }
@@ -91,6 +98,8 @@ export class PptxCustomDocument implements vscode.CustomDocument {
     const bytes = await vscode.workspace.fs.readFile(this.uri);
     this._originalBytes = bytes;
     this._currentBytes = bytes;
+    this._originalBase64 = Buffer.from(bytes).toString('base64');
+    this._currentBase64 = this._originalBase64;
     this.setDirty(false);
     this._onDidRevert.fire();
   }

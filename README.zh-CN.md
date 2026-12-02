@@ -5,7 +5,7 @@
 ## 特性
 
 - **简单好用** — 只需几行代码即可解析和转换 PPTX 文件
-- **零依赖** — 不绑定任何框架，适用于任何 JavaScript/TypeScript 项目
+- **不绑定框架** — 适用于任何 JavaScript/TypeScript 项目；运行时仅依赖文件与格式处理库（ZIP / DOCX / PDF / Markdown / HTML 解析）
 - **双向转换** — 支持 PPTX 到 HTML 或 JSON 的解析，也能把 JSON（或链式 `PPTXComposer`）序列化回合法的 PPTX 文件
 - **格式转换** — 通过可插拔转换器注册表（`@fefeding/ppt-parser/convert`）把 PPTX 导出为 DOCX / PDF / Markdown / HTML
 - **元素丰富** — 文本、形状、表格、图片、图表等全面支持

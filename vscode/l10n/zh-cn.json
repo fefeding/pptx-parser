@@ -5,5 +5,9 @@
   "command.editMode": "PPTX：编辑",
   "command.toggleMode": "PPTX：切换预览 / 编辑",
   "command.convert": "PPTX：转换文档格式…",
-  "customEditor.pptx": "PPTX 编辑器"
+  "customEditor.pptx": "PPTX 编辑器",
+  "package.displayName": "PPTX 编辑器",
+  "config.title": "PPTX 编辑器",
+  "config.grid": "默认在 PPTX 画布上显示编辑网格。",
+  "config.snap": "拖动时吸附到参考线和幻灯片边缘。"
 }

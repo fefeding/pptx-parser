@@ -5,7 +5,8 @@ test
 node_modules
 examples/vue-demo/node_modules
 templates
-examples
 .DS_Store
+*.js.map
+!examples/chart-lib/chart-renderer.js
 cmaps
 standard_fonts

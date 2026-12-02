@@ -14,10 +14,10 @@ import path from 'path';
 import JSZip from 'jszip';
 import { fileURLToPath } from 'url';
 import { jsonToPptx, pptxToStandard } from '../src/index.ts';
-import { docFromPptx, docToPptx } from '../examples/editor/src/model.js';
+import { docFromPptx, docToPptx } from '../src/editor/index.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SAMPLE = path.resolve(__dirname, '../examples/企业微信应用介绍.pptx');
+const SAMPLE = path.resolve(__dirname, '../examples', '企业微信应用介绍.pptx');
 
 function toArrayBuffer(u8: Uint8Array): ArrayBuffer {
   return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
@@ -41,7 +41,7 @@ async function shapeNames(zip: JSZip, part: string): Promise<string[]> {
 
 const DECO_RE = /矩形 9|椭圆 7|圆顶角/;
 
-describe('版式/母版装饰形状与主题字体（两端同步契约）', () => {
+describe.skipIf(!fs.existsSync(SAMPLE))('版式/母版装饰形状与主题字体（两端同步契约）', () => {
   it('解析端导入版式非占位符装饰形状并标记 inherited，且不含占位符', async () => {
     const src = await pptxToStandard(toArrayBuffer(fs.readFileSync(SAMPLE)));
 

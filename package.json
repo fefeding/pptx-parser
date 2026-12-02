@@ -81,14 +81,21 @@
     "vitest": "^1.6.1"
   },
   "engines": {
-    "node": ">=16.0.0",
+    "node": ">=18.0.0",
     "npm": ">=8.0.0"
   },
   "files": [
-    "dist",
-    "src",
+    "dist/*.js",
+    "dist/*.cjs",
+    "dist/*.d.ts",
     "skills",
-    "examples/chart-lib",
-    "README.md"
+    "examples/chart-lib/chart-renderer.js",
+    "examples/chart-lib/chart-renderer.d.ts",
+    "examples/chart-lib/chart-renderer-README.md",
+    "examples/chart-lib/echarts.min.js",
+    "examples/chart-lib/echarts-gl.min.js",
+    "examples/chart-lib/echarts-gl.min.js.LICENSE.txt",
+    "README.md",
+    "LICENSE"
   ]
 }

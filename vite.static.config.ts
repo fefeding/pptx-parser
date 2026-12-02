@@ -6,7 +6,8 @@ export default defineConfig({
   root: 'src',
   publicDir: 'js',
   server: {
-    port: 3001,
+    // vite.dev.config.ts uses 3001; keep the static-site dev server separate.
+    port: 3002,
     open: true,
     fs: {
       // 允许 Vite 服务器访问项目根目录下的所有文件
@@ -16,25 +17,9 @@ export default defineConfig({
         resolve(__dirname, 'examples'),
         resolve(__dirname, 'src')
       ]
-    },
-    // 配置服务器代理，将 /examples 请求代理到 examples 目录
-    proxy: {
-      '/examples': {
-        target: 'file://' + resolve(__dirname, 'examples'),
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/examples/, '')
-      },
-      '/dist': {
-        target: 'file://' + resolve(__dirname, 'dist'),
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/dist/, '')
-      },
-      '/src': {
-        target: 'file://' + resolve(__dirname, 'src'),
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/src/, '')
-      }
     }
+    // /examples, /dist and /src are served by the static-examples middleware below;
+    // file:// proxy targets are not supported by http-proxy and were dead config.
   },
   // 配置依赖优化，避免处理 examples 目录
   optimizeDeps: {
@@ -142,7 +127,8 @@ export default defineConfig({
     }
   ],
   build: {
-    outDir: '../dist',
+    // Never build into ../dist: that directory holds the published library bundles.
+    outDir: '../dist-static',
     emptyOutDir: true,
   }
 })

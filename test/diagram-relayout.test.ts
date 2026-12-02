@@ -1,10 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import JSZip from 'jszip';
 import { pptxToStandard, jsonToPptx } from '../src/index.js';
 import { relayoutDiagram, inferDiagramType, extractDiagramNodes } from '../src/core/diagram-relayout.js';
 
-const SAMPLE = '/Users/jiamao/project/github/pptx-parser/examples/test-sample.pptx';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SAMPLE = path.resolve(__dirname, '../examples', 'test-sample.pptx');
+const sampleExists = existsSync(SAMPLE);
 
 async function toArrayBuffer(path: string): Promise<ArrayBuffer> {
     const buf = readFileSync(path);
@@ -21,7 +25,7 @@ async function findSampleDiagram(): Promise<{ doc: any; el: any }> {
 }
 
 describe('SmartArt 重布局引擎（P2-9）', () => {
-    it('extractDiagramNodes：从 __raw 数据部件提取节点树（兼容 dsdgm: 前缀与 str@val 文本）', async () => {
+    it.skipIf(!sampleExists)('extractDiagramNodes：从 __raw 数据部件提取节点树（兼容 dsdgm: 前缀与 str@val 文本）', async () => {
         const { el } = await findSampleDiagram();
         const nodes = extractDiagramNodes(el);
         expect(nodes).toBeTruthy();
@@ -35,9 +39,12 @@ describe('SmartArt 重布局引擎（P2-9）', () => {
     });
 
     it('inferDiagramType：layoutDef cat@type 优先，其次几何启发，兜底 list', async () => {
-        const { el } = await findSampleDiagram();
-        // 样例 layoutDef：cat type="hier" + alg hierChild
-        expect(inferDiagramType(el)).toBe('hierarchy');
+        // 样例相关断言仅在素材存在时执行；其余合成数据断言始终运行
+        if (sampleExists) {
+            const { el } = await findSampleDiagram();
+            // 样例 layoutDef：cat type="hier" + alg hierChild
+            expect(inferDiagramType(el)).toBe('hierarchy');
+        }
         // cat@type 启发
         const fake: any = {
             type: 'diagram',
@@ -62,7 +69,7 @@ describe('SmartArt 重布局引擎（P2-9）', () => {
         expect(inferDiagramType({ type: 'diagram' } as any)).toBe('list');
     });
 
-    it('relayoutDiagram：hierarchy 重排（新增节点 + 样式模板沿用 + 坐标入框 + 标记生成路径）', async () => {
+    it.skipIf(!sampleExists)('relayoutDiagram：hierarchy 重排（新增节点 + 样式模板沿用 + 坐标入框 + 标记生成路径）', async () => {
         const { el } = await findSampleDiagram();
         const origFills = ((el.shapes || []) as any[])
             .filter((s: any) => !s.connector)
@@ -163,7 +170,7 @@ describe('SmartArt 重布局引擎（P2-9）', () => {
         expect(conns.map(pat).sort()).toEqual(['', 'H', 'HV', 'V']);
     });
 
-    it('process 箭头全链路：生成 drawingN.xml 含 a:tailEnd，重解析回读 endArrow', async () => {
+    it.skipIf(!sampleExists)('process 箭头全链路：生成 drawingN.xml 含 a:tailEnd，重解析回读 endArrow', async () => {
         const { doc, el } = await findSampleDiagram();
         relayoutDiagram(el, { type: 'process' });
         const conns = (el.shapes || []).filter((s: any) => s.connector);
@@ -187,7 +194,7 @@ describe('SmartArt 重布局引擎（P2-9）', () => {
         expect(conns2.every((c: any) => c.endArrow === 'triangle')).toBe(true);
     });
 
-    it('全链路 round-trip：relayout 后导出重生成 data/drawing，layout/colors/quickStyle 原件保真，重解析反映新节点', async () => {
+    it.skipIf(!sampleExists)('全链路 round-trip：relayout 后导出重生成 data/drawing，layout/colors/quickStyle 原件保真，重解析反映新节点', async () => {
         const { doc, el } = await findSampleDiagram();
         const nodes = extractDiagramNodes(el)!;
         nodes[0].children!.push({ text: '子C' });

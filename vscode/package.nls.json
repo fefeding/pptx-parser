@@ -5,5 +5,9 @@
   "command.editMode": "PPTX: Edit",
   "command.toggleMode": "PPTX: Switch Preview / Edit",
   "command.convert": "PPTX: Convert Document Format...",
-  "customEditor.pptx": "PPTX Editor"
+  "customEditor.pptx": "PPTX Editor",
+  "package.displayName": "PPTX Editor",
+  "config.title": "PPTX Editor",
+  "config.grid": "Show the editing grid on the PPTX canvas by default.",
+  "config.snap": "Snap elements to guides and slide edges while dragging."
 }

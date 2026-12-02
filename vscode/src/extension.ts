@@ -24,6 +24,14 @@ function viewerConfig(): ViewerConfig {
   return { grid: !!cfg.get<boolean>('grid'), snap: cfg.get<boolean>('snap', true) !== false };
 }
 
+/** Preserve the setting's existing scope so workspace values are not silently overridden. */
+function configTargetFor(cfg: vscode.WorkspaceConfiguration, key: string): vscode.ConfigurationTarget {
+  const inspected = cfg.inspect<boolean>(key);
+  if (inspected?.workspaceFolderValue !== undefined) return vscode.ConfigurationTarget.WorkspaceFolder;
+  if (inspected?.workspaceValue !== undefined) return vscode.ConfigurationTarget.Workspace;
+  return vscode.ConfigurationTarget.Global;
+}
+
 function getNonce(): string {
   let text = '';
   const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -61,7 +69,7 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
   private _activePanel: vscode.WebviewPanel | undefined;
 
   /** Per-panel "serialize now, before saving" handshakes (keyed by panel to avoid cross-document races). */
-  private readonly _pendingFlushes = new Map<vscode.WebviewPanel, { promise: Promise<void>; resolve: () => void }>();
+  private readonly _pendingFlushes = new Map<vscode.WebviewPanel, { promise: Promise<boolean>; resolve: (ok: boolean) => void }>();
 
   /** All open PPTX documents (for external-change detection). */
   private readonly _openDocs = new Set<PptxCustomDocument>();
@@ -71,7 +79,8 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
   private readonly _savedAt = new Map<string, number>();
 
   constructor(private readonly context: vscode.ExtensionContext) {
-    const watcher = vscode.workspace.createFileSystemWatcher('**/*.pptx');
+    // Creation events are irrelevant (we only care about already-open documents).
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*.pptx', true, false, false);
     context.subscriptions.push(
       watcher,
       watcher.onDidChange((uri) => void this.reloadExternalChange(uri)),
@@ -104,7 +113,8 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
       enableCommandUris: false,
       localResourceRoots: [this.context.extensionUri]
     };
-    webviewPanel.webview.html = this.getWebviewHtml(webviewPanel.webview);
+    const nonce = getNonce();
+    webviewPanel.webview.html = this.getWebviewHtml(webviewPanel.webview, nonce);
 
     // Not every host fires onDidChangeViewState when a panel opens. Register right away so
     // title-bar / ribbon commands can resolve the active document on the first click.
@@ -116,8 +126,9 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
     webviewPanel.onDidDispose(() => {
       this._openDocs.delete(document);
       this._panels.delete(document);
+      this._savedAt.delete(document.uri.fsPath);
       // Release any save handshake waiting on this panel so a save never hangs after close.
-      this.resolveFlush(webviewPanel);
+      this.resolveFlush(webviewPanel, false);
       if (this._activePanel === webviewPanel) {
         this._activePanel = undefined;
         this._activeDoc = undefined;
@@ -141,6 +152,8 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
         mode: s.mode,
         originalBytes: s.originalBytes,
         bytes: s.bytes,
+        chartLibs: this.chartLibUris(webviewPanel.webview),
+        nonce,
         title: document.uri.path.split('/').pop() || 'presentation.pptx',
         dirty: document.isDirty,
         locale: vscode.env.language,
@@ -175,15 +188,24 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
           case 'sync':
             document.setBytes(message.bytes);
             document.setDirty(message.dirty);
-            this.resolveFlush(webviewPanel);
+            this.resolveFlush(webviewPanel, true);
             break;
           case 'flushDone':
-            this.resolveFlush(webviewPanel);
+            this.resolveFlush(webviewPanel, true);
+            break;
+          case 'syncError':
+            // Never let a timeout fall back to stale bytes: abort the write instead.
+            this.resolveFlush(webviewPanel, false);
+            send({ type: 'info', kind: 'error', message: message.message });
             break;
           case 'config': {
             const cfg = vscode.workspace.getConfiguration('pptxViewer');
-            if (message.patch.grid !== undefined) await cfg.update('grid', message.patch.grid, vscode.ConfigurationTarget.Global);
-            if (message.patch.snap !== undefined) await cfg.update('snap', message.patch.snap, vscode.ConfigurationTarget.Global);
+            if (message.patch.grid !== undefined) {
+              await cfg.update('grid', message.patch.grid, configTargetFor(cfg, 'grid'));
+            }
+            if (message.patch.snap !== undefined) {
+              await cfg.update('snap', message.patch.snap, configTargetFor(cfg, 'snap'));
+            }
             break;
           }
           case 'save':
@@ -242,11 +264,12 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
    * added a moment ago is absent after reopening). Ask the webview to flush and wait for its
    * `sync` reply (bounded by a timeout so saving never hangs).
    */
-  private flushPendingSync(document: PptxCustomDocument): Promise<void> {
+  /** Resolves `false` when the webview could not serialize (or did not reply in time). */
+  private flushPendingSync(document: PptxCustomDocument): Promise<boolean> {
     // Resolve the panel from the document itself — a background editor can be saved too, and
     // relying on _activeDoc/_activePanel would silently skip its in-flight edits.
     const panel = this._panels.get(document);
-    if (!panel) return Promise.resolve();
+    if (!panel) return Promise.resolve(true);
 
     // Reuse an in-flight handshake for the same panel so concurrent saves cannot clobber each
     // other's resolver (the old single-slot _pendingFlush dropped the first waiter).
@@ -254,12 +277,12 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
     if (existing) return existing.promise;
 
     let timer: ReturnType<typeof setTimeout>;
-    let resolve!: () => void;
-    const promise = new Promise<void>((r) => {
-      timer = setTimeout(() => this.resolveFlush(panel), 2000);
-      resolve = () => {
+    let resolve!: (ok: boolean) => void;
+    const promise = new Promise<boolean>((r) => {
+      timer = setTimeout(() => this.resolveFlush(panel, false), 2000);
+      resolve = (ok) => {
         clearTimeout(timer);
-        r();
+        r(ok);
       };
     });
     this._pendingFlushes.set(panel, { promise, resolve });
@@ -268,15 +291,15 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
   }
 
   /** Release the save handshake belonging to a specific panel (no-op when none is pending). */
-  private resolveFlush(panel: vscode.WebviewPanel): void {
+  private resolveFlush(panel: vscode.WebviewPanel, ok: boolean): void {
     const entry = this._pendingFlushes.get(panel);
     if (!entry) return;
     this._pendingFlushes.delete(panel);
-    entry.resolve();
+    entry.resolve(ok);
   }
 
   async saveCustomDocument(document: PptxCustomDocument, _token: vscode.CancellationToken): Promise<void> {
-    await this.flushPendingSync(document);
+    if (!(await this.flushPendingSync(document))) throw new Error('无法序列化最新编辑，已取消保存');
     await document.save();
   }
   async saveCustomDocumentAs(
@@ -286,7 +309,7 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
   ): Promise<void> {
     // VS Code calls this directly for File › Save As (it does not go through the webview 'save'
     // message), so flush the debounced edits here as well or the copy misses the latest changes.
-    await this.flushPendingSync(document);
+    if (!(await this.flushPendingSync(document))) throw new Error('无法序列化最新编辑，已取消另存为');
     await document.save(target);
   }
   async revertCustomDocument(document: PptxCustomDocument, _token: vscode.CancellationToken): Promise<void> {
@@ -420,6 +443,7 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
 
   /** A deleted file cannot be reverted from disk; warn but keep the in-memory document. */
   private async handleExternalDelete(uri: vscode.Uri): Promise<void> {
+    if (uri.path.includes('/node_modules/')) return;
     const doc = Array.from(this._openDocs).find((d) => d.uri.fsPath === uri.fsPath);
     if (!doc) return;
     const name = uri.fsPath.split(/[\\/]/).pop() || uri.fsPath;
@@ -428,6 +452,7 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
 
   /** Re-read a file changed on disk when the matching editor is open and has no unsaved edits. */
   private async reloadExternalChange(uri: vscode.Uri): Promise<void> {
+    if (uri.path.includes('/node_modules/')) return;
     const key = uri.fsPath;
     const doc = Array.from(this._openDocs).find((d) => d.uri.fsPath === key);
     if (!doc || doc.isDirty) return;
@@ -490,7 +515,9 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
         try {
           const fromMemory = !!active && target.toString() === active.uri.toString();
           // Ribbon 导出走内存字节：先做 flush 握手，避免 350ms 防抖内的最新编辑没进快照。
-          if (fromMemory && active) await this.flushPendingSync(active);
+          if (fromMemory && active && !(await this.flushPendingSync(active))) {
+            throw new Error('无法序列化最新编辑，已取消转换');
+          }
           const bytes = fromMemory
             ? Uint8Array.from(Buffer.from(active!.snapshot().bytes, 'base64'))
             : await vscode.workspace.fs.readFile(target);
@@ -516,20 +543,20 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
     );
   }
 
-  private getWebviewHtml(webview: vscode.Webview): string {
+  /** Chart libs are sent as URIs so the webview can load them only for files with charts. */
+  private chartLibUris(webview: vscode.Webview): { echarts: string; echartsGl: string } {
+    const uri = (rel: string) => webview.asWebviewUri(
+      vscode.Uri.joinPath(this.context.extensionUri, 'media', rel)
+    ).with({ query: assetVersion(this.context.extensionUri, `media/${rel}`).replace(/^\?/, '') }).toString();
+    return { echarts: uri('echarts.min.js'), echartsGl: uri('echarts-gl.min.js') };
+  }
+
+  private getWebviewHtml(webview: vscode.Webview, nonce: string): string {
     const scriptUri = webview.asWebviewUri(
       vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'webview.js')
     ).with({ query: assetVersion(this.context.extensionUri, 'dist/webview.js').replace(/^\?/, '') });
-    // Chart dependencies: echarts / echarts-gl loaded as global scripts (order-sensitive, must precede webview.js)
-    const echartsUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'media', 'echarts.min.js')
-    ).with({ query: assetVersion(this.context.extensionUri, 'media/echarts.min.js').replace(/^\?/, '') });
-    const echartsGlUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.context.extensionUri, 'media', 'echarts-gl.min.js')
-    ).with({ query: assetVersion(this.context.extensionUri, 'media/echarts-gl.min.js').replace(/^\?/, '') });
     // Base layout skeleton (.block/.content etc.) now comes from the parser's styles.global,
     // injected by the webview via ensureGlobalStyles().
-    const nonce = getNonce();
     const csp = [
       `default-src 'none';`,
       `img-src ${webview.cspSource} data: blob:;`,
@@ -549,8 +576,6 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
 </head>
 <body>
 <div id="app"></div>
-<script nonce="${nonce}" src="${echartsUri}"></script>
-<script nonce="${nonce}" src="${echartsGlUri}"></script>
 <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;

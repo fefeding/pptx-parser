@@ -64,7 +64,7 @@ export default [
       cssAsString()
     ],
     external: [...Object.keys(pkg.dependencies)],
-    treeshake: false
+    treeshake: true
   },
   // 打包浏览器版本：输出 ESM 格式（非压缩版本，包含所有依赖）
   {
@@ -89,7 +89,7 @@ export default [
       typescript({ tsconfig: './tsconfig.json', compilerOptions: { checkJs: false, noEmitOnError: false } }),
       cssAsString()
     ],
-    treeshake: false,
+    treeshake: true,
     // 不标记 dependencies 为 external，让它们被打包进去
     // external: []
   },
@@ -119,7 +119,7 @@ export default [
       cssAsString()
     ],
     external: [...Object.keys(pkg.dependencies), '@fefeding/ppt-parser'],
-    treeshake: false
+    treeshake: true
   },
   // 格式转换子路径的浏览器版本：第三方依赖（docx / pdf-lib / marked 等）全部内联，
   // 但核心解析内核复用 ppt-parser.browser.js，避免把同一份内核重复打进浏览器产物。
@@ -170,7 +170,7 @@ export default [
     // node 内置模块由上面的 stub-node-builtins-for-browser 内联为空实现；
     // 不再 external，避免产物里出现裸的 import('node:fs/promises')。
     external: [],
-    treeshake: false
+    treeshake: true
   },
   // 转换子路径类型声明
   {

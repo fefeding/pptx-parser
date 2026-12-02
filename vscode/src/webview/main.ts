@@ -9,6 +9,7 @@
 //
 // The extension host only stores PPTX bytes: after each edit the webview serializes the
 // document and syncs the result, so the host can save without understanding the model.
+import JSZip from 'jszip';
 import { CSS } from './style';
 import { h, clamp } from './util';
 import { t, data, setLocale, kbd } from './i18n';
@@ -97,6 +98,46 @@ declare function acquireVsCodeApi(): {
 const vscode = acquireVsCodeApi();
 
 const PARSE_OPTS = { mediaProcess: true, themeProcess: true } as const;
+
+// ECharts (1.76 MB of global scripts) is injected on demand: files without charts never
+// download/parse it. The host supplies URIs + its CSP nonce in the init message.
+let chartLibConfig: { echarts: string; echartsGl: string } | null = null;
+let chartLibNonce = '';
+let chartLibPromise: Promise<void> | null = null;
+
+function loadScript(src: string, nonce: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = src;
+    if (nonce) el.nonce = nonce;
+    el.onload = () => resolve();
+    el.onerror = () => reject(new Error(`Failed to load ${src}`));
+    document.head.appendChild(el);
+  });
+}
+
+async function ensureChartLibs(): Promise<void> {
+  if ((window as any).echarts || !chartLibConfig) return;
+  if (!chartLibPromise) {
+    chartLibPromise = (async () => {
+      await loadScript(chartLibConfig!.echarts, chartLibNonce);
+      await loadScript(chartLibConfig!.echartsGl, chartLibNonce);
+    })().catch((err) => {
+      chartLibPromise = null; // allow a later retry
+      throw err;
+    });
+  }
+  await chartLibPromise;
+}
+
+async function pptxHasCharts(bytes: Uint8Array): Promise<boolean> {
+  try {
+    const zip = await JSZip.loadAsync(bytes as any);
+    return Object.keys(zip.files).some((name) => /^ppt\/charts\/chart\d+\.xml$/.test(name));
+  } catch {
+    return false;
+  }
+}
 
 // OOXML preset pattern fills (subset of the common names the renderer understands).
 const PATTERN_LIST: [string, string][] = [
@@ -712,7 +753,10 @@ function ribbonCommands(name: string, ...args: any[]): any {
     // --- clipboard / element ---
     case 'paste': return runAction(() => actions.paste());
     case 'copy': actions.copySelected(false); toast(t('toast.copied')); renderAll(); return;
-    case 'cut': actions.copySelected(true); toast(t('toast.cut')); renderAll(); return;
+    case 'cut': return runAction(() => {
+      actions.copySelected(true);
+      toast(t('toast.cut'));
+    });
     case 'duplicate': return runAction(() => actions.duplicateSelected());
     case 'delete': return runAction(() => actions.deleteSelected());
     case 'selectAll': actions.selectAll(); renderAll(); return;
@@ -1011,7 +1055,9 @@ function ensureGlobalStyles(css: string | undefined): void {
 async function renderPreview(): Promise<void> {
   const bytes = state.latest;
   if (!bytes || !bytes.length) return;
+  if (await pptxHasCharts(bytes)) await ensureChartLibs();
   const result = await pptxToHtml(bytes, PARSE_OPTS);
+  if (!result) return;
   ensureGlobalStyles(result.styles?.global);
   state.preview = {
     slides: result.slides.map((s: any) => s.html),
@@ -1032,6 +1078,9 @@ async function renderPreview(): Promise<void> {
 async function enterEditMode(): Promise<void> {
   const bytes = state.latest;
   if (!bytes || !bytes.length) return;
+  // Model rendering uses the same ECharts renderer as preview. Editing can also insert
+  // charts, so load the libs up front only when the document already contains them.
+  if (await pptxHasCharts(bytes)) await ensureChartLibs();
   // 动画由 parser 精确保真（p:spTgt@spid ↔ p:cNvPr@id 映射），重新解析即可还原，
   // 不再需要按元素「位置」猜测并在找不到时退回第一个元素的备份逻辑——那正是动画
   // 错绑到未设置元素上的原因。
@@ -1083,7 +1132,8 @@ async function syncBytes(dirty: boolean): Promise<void> {
     // syncBytes 是防抖后异步执行的，此时 renderAll 早已跑完，必须单独刷新功能区上的保存按钮
     syncChrome();
   } catch (e: any) {
-    post({ type: 'error', message: t('toast.serializeFailed', e?.message || String(e)) });
+    // Tell the host explicitly: a timed-out flush would otherwise save stale bytes.
+    post({ type: 'syncError', message: t('toast.serializeFailed', e?.message || String(e)) });
   } finally {
     state.syncing = false;
     if (syncQueued) {
@@ -1218,6 +1268,9 @@ async function applyMode() {
   }
   // Leaving edit mode: flush the edited bytes first, then render them faithfully
   if (store.canUndo()) await syncBytes(true);
+  // disposeAllCharts only clears the model-renderer registry; also release the
+  // chartRenderer instances left behind by the preview canvas.
+  disposeStaleCharts();
   disposeAllCharts();
   try {
     await renderPreview();
@@ -1281,7 +1334,7 @@ function paintCharts(host: HTMLElement, charts?: any[]) {
     // Container scope, so repeated copies of the same slide HTML (thumbnail / canvas / presentation)
     // never resolve to each other's chart containers.
     const list = list0.filter((c: any) => !!host.querySelector(`[id="${c.chartId}"]`));
-    if (list.length) chartRenderer.renderCharts(list, host);
+    if (list.length) chartRenderer.renderCharts?.(list, host);
   } catch (e: any) {
     console.warn('[pptx-webview] Chart rendering failed:', e);
   }
@@ -1444,6 +1497,8 @@ function ensureThumbContent(i: number, editing: boolean, force: boolean): void {
   updateThumbRow(i, editing);
   if (!force && thumbRev[i] === key) return;
   thumbRev[i] = key;
+  // Row rebuild detaches chart DOM; release ECharts instances before it is replaced.
+  disposeStaleCharts();
   row.innerHTML = '';
   if (editing) {
     if (!slide) return; // index out of range (transient during structural edits)
@@ -2068,7 +2123,7 @@ function startMove(e: PointerEvent) {
   // gesture actually becomes a drag (below), which is after any click/dblclick has already fired.
   const startX = e.clientX;
   const startY = e.clientY;
-  const orig = ids.map((id) => {
+  const orig = ids.map((id: string) => {
     const el = store.findElement(id);
     return {
       id,
@@ -3954,7 +4009,10 @@ function insertTable() {
   });
 }
 
-function insertChart() {
+async function insertChart() {
+  // A newly inserted chart needs the global ECharts scripts; SVG fallback is still
+  // available if loading fails.
+  try { await ensureChartLibs(); } catch { /* fall back to built-in SVG renderer */ }
   runAction(() =>
     actions.addElement(
       {
@@ -3997,8 +4055,8 @@ function addMedia(type: 'video' | 'audio', data: string, ext: string) {
 
 // ---------- Grid / Presentation / Document info ----------
 /** Simple inspector button; action wrapping (undo/sync) is the caller's responsibility. */
-function btn(label: string, title: string, fn: () => void): HTMLElement {
-  return h('button', { class: 'btn', type: 'button', title, onclick: () => fn() }, [label]);
+function btn(label: string, title: string, fn: () => void, className = 'btn'): HTMLElement {
+  return h('button', { class: className, type: 'button', title, onclick: () => fn() }, [label]);
 }
 
 function applyViewerConfig(cfg: ViewerConfig) {
@@ -4241,6 +4299,7 @@ async function renderPresent(dir = 1, withTransition = true): Promise<void> {
         const bytes = state.latest;
         if (!bytes?.length) return;
         const result = await pptxToHtml(bytes, PARSE_OPTS);
+        if (!result) return;
         state.present = {
           slides: result.slides.map((s: any) => s.html),
           charts: result.charts || [],
@@ -4929,8 +4988,12 @@ window.addEventListener('message', async (event: MessageEvent<HostToWebview>) =>
   try {
     switch (msg.type) {
       case 'init': {
-        state.original = base64ToBytes(msg.originalBytes);
-        state.latest = base64ToBytes(msg.bytes);
+        chartLibConfig = msg.chartLibs || null;
+        chartLibNonce = msg.nonce || '';
+        // Host omits originalBytes when unchanged; reuse the single decoded copy.
+        const originalB64 = msg.originalBytes || msg.bytes;
+        state.original = base64ToBytes(originalB64);
+        state.latest = msg.originalBytes ? base64ToBytes(msg.bytes) : state.original;
         state.title = msg.title || state.title;
         state.mode = msg.mode === 'edit' ? 'edit' : 'preview';
         state.dirty = msg.dirty;
@@ -4939,7 +5002,8 @@ window.addEventListener('message', async (event: MessageEvent<HostToWebview>) =>
         if (msg.locale && setLocale(msg.locale)) applyLocale();
         applyViewerConfig(msg.config);
         state.version++;
-        await renderPreview();
+        // applyMode() already renders the preview (or enters edit mode). Rendering here
+        // as well parsed every PPTX twice on every open.
         await applyMode();
         syncChrome();
         break;

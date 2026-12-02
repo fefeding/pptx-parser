@@ -14,6 +14,7 @@
 const esbuild = require('esbuild');
 const path = require('path');
 const fs = require('fs');
+const { execFileSync } = require('child_process');
 
 // 上层 pptx-parser 仓库根目录（本文件位于 <repo>/vscode/）
 const PARSER_ROOT = path.resolve(__dirname, '..');
@@ -67,6 +68,22 @@ const parserAlias = {
   '@fefeding/ppt-parser/chart-renderer': resolveParserSource('examples/chart-lib/chart-renderer.js')
 };
 
+/** Record which parser source was inlined so every VSIX is reproducible/auditable. */
+function writeParserBuildInfo() {
+  const parserPkg = JSON.parse(fs.readFileSync(path.join(PARSER_ROOT, 'package.json'), 'utf8'));
+  let commit = 'unknown';
+  try {
+    commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: PARSER_ROOT, encoding: 'utf8' }).trim();
+  } catch {
+    // Source archives may not include .git; keep the build usable outside a checkout.
+  }
+  fs.mkdirSync(path.join(__dirname, 'dist'), { recursive: true });
+  fs.writeFileSync(
+    path.join(__dirname, 'dist', 'parser-build-info.json'),
+    JSON.stringify({ version: parserPkg.version, commit, builtAt: new Date().toISOString() }, null, 2) + '\n'
+  );
+}
+
 async function buildWithContext() {
   const base = {
     bundle: true,
@@ -107,12 +124,16 @@ async function buildWithContext() {
     console.log('[esbuild] watching for changes… (press Ctrl+C to stop)');
     console.log('[esbuild] 编译已持续运行。调试：按 F5 选择 "Run Extension (watch)"；');
     console.log('[esbuild] 改代码后在扩展开发宿主窗口按 Ctrl/Cmd+R 刷新即可生效。');
+    // tasks.json uses this line as the background task's endsPattern.
+    console.log('[esbuild] build complete.');
+    writeParserBuildInfo();
     return;
   }
 
   await Promise.all([extCtx.rebuild(), webCtx.rebuild()]);
   await extCtx.dispose();
   await webCtx.dispose();
+  writeParserBuildInfo();
   console.log('[esbuild] build complete.');
 }
 

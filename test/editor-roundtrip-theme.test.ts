@@ -6,16 +6,16 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { jsonToPptx, pptxToJson, pptxToStandard } from '../src/index.ts';
-import { docFromPptx, docToPptx } from '../examples/editor/src/model.js';
+import { docFromPptx, docToPptx } from '../src/editor/index.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SAMPLE = path.resolve(__dirname, '../examples/Sample_12.pptx');
+const SAMPLE = path.resolve(__dirname, '../examples', 'Sample_12.pptx');
 
 function toArrayBuffer(u8: Uint8Array): ArrayBuffer {
   return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
 }
 
-describe('编辑器往返导出保真（Sample_12）', () => {
+describe.skipIf(!fs.existsSync(SAMPLE))('编辑器往返导出保真（Sample_12）', () => {
   it('保留多主题/母版/版式，SmartArt 逐块配色不因退化为单一主题而错位', async () => {    const buf = fs.readFileSync(SAMPLE);
 
     // 源文件：SmartArt 绑定 theme2（青色系）

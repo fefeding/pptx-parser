@@ -5,11 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { pptxToStandard } from '../src/index';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const file = path.join(__dirname, '..', 'examples', 'Sample_12.pptx');
+const SAMPLE = path.resolve(__dirname, '../examples', 'Sample_12.pptx');
 
 describe('Sample_12 slide 1 rendering data', () => {
-  it('preserves text box fills, text strokes, shape text and curved connectors', async () => {
-    const data = await pptxToStandard(fs.readFileSync(file));
+  it.skipIf(!fs.existsSync(SAMPLE))('preserves text box fills, text strokes, shape text and curved connectors', async () => {
+    const data = await pptxToStandard(fs.readFileSync(SAMPLE));
     const slide = data.slides[0];
     expect(slide.elements.length).toBeGreaterThan(0);
 

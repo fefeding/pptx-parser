@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // 回归：组合后点击子元素应选中整个组合；delete/duplicate 兼容组合内子元素
 import { describe, it, expect, beforeAll } from 'vitest';
-import { createStore, createActions } from '../dist/ppt-parser.browser.js';
+import { createStore, createActions } from '../src/index';
 
 const HTML = `
 <header><input id="docTitle"/><span id="saveState"></span></header>

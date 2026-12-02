@@ -1,10 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { pptxToStandard } from '../src/index.js';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SAMPLE = path.resolve(__dirname, '../examples', 'test-sample.pptx');
+
 describe('SmartArt 图示缓存绘图形状提取', () => {
-  it('从 drawingN.xml 提取树形布局形状（节点框 + 连接线 + 主题色解析）', async () => {
-    const buf = readFileSync('/Users/jiamao/project/github/pptx-parser/examples/test-sample.pptx');
+  it.skipIf(!existsSync(SAMPLE))('从 drawingN.xml 提取树形布局形状（节点框 + 连接线 + 主题色解析）', async () => {
+    const buf = readFileSync(SAMPLE);
     const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
     const doc = await pptxToStandard(ab);
     let diagram: any = null;

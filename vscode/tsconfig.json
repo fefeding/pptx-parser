@@ -6,7 +6,7 @@
     "lib": ["ES2020", "DOM", "DOM.Iterable"],
     "outDir": "dist",
     "rootDir": "..",
-    "strict": false,
+    "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
@@ -21,6 +21,7 @@
   "include": [
     "src/**/*.ts",
     "../src/css/css.d.ts",
+    "../src/types/tinycolor2.d.ts",
     "./node_modules/@types/vscode/index.d.ts"
   ]
 }

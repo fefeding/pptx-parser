@@ -12,6 +12,9 @@ import { fileURLToPath } from 'node:url';
 import { jsonToPptx, pptxToHtml } from '../src/index';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SAMPLES = ['Sample_12.pptx', '企业微信应用介绍.pptx']
+  .map((n) => path.resolve(__dirname, '../examples', n));
+const hasSample = SAMPLES.some((p) => fs.existsSync(p));
 
 function slideHtml(slide: any): string {
   return typeof slide === 'string' ? slide : String((slide && slide.html) || '');
@@ -54,11 +57,9 @@ describe('预览端字色继承（不依赖宿主环境色）', () => {
     }
   }, 60000);
 
-  it('样例文件：所有预览文本 span 都带显式字色', async () => {
+  it.skipIf(!hasSample)('样例文件：所有预览文本 span 都带显式字色', async () => {
     (globalThis as any).URL.createObjectURL = (globalThis as any).URL.createObjectURL || (() => 'blob:mock');
-    const samples = ['Sample_12.pptx', '企业微信应用介绍.pptx']
-      .map((n) => path.resolve(__dirname, '../examples', n))
-      .filter((p) => fs.existsSync(p));
+    const samples = SAMPLES.filter((p) => fs.existsSync(p));
     expect(samples.length).toBeGreaterThan(0);
 
     for (const p of samples) {

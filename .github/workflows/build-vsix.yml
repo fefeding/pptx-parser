@@ -26,8 +26,36 @@ defaults:
     working-directory: vscode
 
 jobs:
+  # Library checks run from the repository root (the VSIX job installs only vscode/ deps).
+  library:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install library dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Type check
+        run: npm run type-check
+
+      - name: Run library tests
+        run: npm run test:run
+
+      - name: Verify publish contents
+        run: npm pack --dry-run
+
   build:
     runs-on: ubuntu-latest
+    needs: library
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,6 +69,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Verify extension scripts
+        run: npm run verify
 
       # Tagged releases must match the extension's package.json version so the artifact is unambiguous.
       - name: Verify tag matches extension version
@@ -58,6 +89,12 @@ jobs:
       - name: Package VSIX
         run: npm run package
 
+      # esbuild.js writes dist/parser-build-info.json at build time; fail early if
+      # the VSIX would ship parser code without a reproducible source revision.
+      - name: Verify parser build provenance
+        run: |
+          node -e "const p=require('./dist/parser-build-info.json'); if(!p.version||!p.commit) throw new Error('missing parser build info'); if(process.env.GITHUB_SHA && p.commit!==process.env.GITHUB_SHA) throw new Error('bundled parser revision mismatch'); console.log('parser', p.version, p.commit)"
+
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@v4
         with:
@@ -71,7 +108,6 @@ jobs:
         with:
           files: 'vscode/*.vsix'
           generate_release_notes: true
-          force: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -135,6 +171,6 @@ jobs:
         run: npx vsce package
 
       - name: Publish to Open VSX
-        run: npx -y ovsx publish *.vsix -p "$OVSX_TOKEN"
+        run: npx -y ovsx@1.4.0 publish *.vsix -p "$OVSX_TOKEN"
         env:
           OVSX_TOKEN: ${{ secrets.OVSX_TOKEN || vars.OVSX_TOKEN }}

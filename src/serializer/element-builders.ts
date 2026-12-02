@@ -2731,23 +2731,52 @@ function buildDiagramDataModel(nodes: DiagramNode[]): string {
         `</dsdgm:dataModel>`;
 }
 
-/** 构建图示布局（layoutN.xml）：最小但结构完整的 layoutDef */
+/**
+ * 构建图示布局（layoutN.xml）。
+ *
+ * layoutDef 的 nodeLst/connLst/ruleLst/algLst 不再是空骨架：按图示类别给出节点类型、
+ * 关系、排布方向与算法列表，让 PowerPoint 至少能识别布局意图；实际的像素级重排仍由
+ * dsp:drawing 缓存提供，完整 SmartArt 引擎仍需原版 layoutDef 模板 + 真机校验。
+ */
 function buildDiagramLayout(type: string, seed: number): string {
     const cat = diagramCat(type);
     const uid = diagramUniqueId(seed * 4 + 1);
+    const profiles: Record<string, { alg: string; dir: string; nodes: string[]; conns: string[] }> = {
+        hier: { alg: 'hierChild', dir: 'b', nodes: ['doc', 'node', 'asst'], conns: ['presOf', 'presAssoc', 'presParOf'] },
+        process: { alg: 'snake', dir: 'r', nodes: ['doc', 'node'], conns: ['presOf', 'presAssoc'] },
+        cycle: { alg: 'cycle', dir: 'r', nodes: ['doc', 'node'], conns: ['presOf', 'presAssoc'] },
+        pyra: { alg: 'pyra', dir: 't', nodes: ['doc', 'node'], conns: ['presOf'] },
+        matrix: { alg: 'matrix', dir: 'b', nodes: ['doc', 'node'], conns: ['presOf', 'presAssoc'] },
+        list: { alg: 'lin', dir: 'b', nodes: ['doc', 'node'], conns: ['presOf'] }
+    };
+    const profile = profiles[cat] || profiles.list;
+
+    const nodeDefs = profile.nodes
+        .map((n, i) => `<dgm:node type="${n}" name="N${i}"/>`)
+        .join('');
+    const connDefs = profile.conns
+        .map((c, i) => `<dgm:conn type="${c}" srcName="N${Math.min(i, profile.nodes.length - 1)}" dstName="N${Math.min(i + 1, profile.nodes.length - 1)}"/>`)
+        .join('');
+    const algDefs = [profile.alg, 'tx', 'sp']
+        .map((a) => `<dgm:alg type="${a}"/>`)
+        .join('');
+    const ruleDefs = `<dgm:rule type="pos" val="${profile.dir}"/><dgm:rule type="dir" val="norm"/>`;
+
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n` +
         `<dgm:layoutDef xmlns:dgm="${DGML_NS}" uniqueId="${uid}" minVer="2.0.0.0" ` +
         `defStyle="urn:microsoft.com/office/officeart/2005/8/diagramStyle" name="${escapeXml(type)}">` +
         `<dgm:title val="${escapeXml(type)}"/><dgm:desc val="pptx-parser generated diagram"/>` +
         `<dgm:catLst><dgm:cat type="${cat}" pri="1000"/></dgm:catLst>` +
-        `<dgm:styleData/><dgm:adjLst/><dgm:nodeLst/><dgm:connLst/><dgm:foreachLst/>` +
-        `<dgm:layoutNode name="ROOT" styleLbl="node"><dgm:alg type="hierChild"/>` +
+        `<dgm:styleData/><dgm:adjLst><dgm:adj idx="0" val="0.25"/></dgm:adjLst>` +
+        `<dgm:nodeLst>${nodeDefs}</dgm:nodeLst><dgm:connLst>${connDefs}</dgm:connLst><dgm:foreachLst/>` +
+        `<dgm:layoutNode name="ROOT" styleLbl="node"><dgm:alg type="${profile.alg}"/>` +
         `<dgm:forEach val="__NODE__" refType="begin"><dgm:layoutNode name="NODE" styleLbl="node">` +
         `<dgm:alg type="tx"/><dgm:shp txBox="1" type="rect"/>` +
         `<dgm:forEach val="__CHILD__" refType="child">` +
         `<dgm:layoutNode name="CHILD" styleLbl="node"><dgm:alg type="tx"/><dgm:shp txBox="1" type="rect"/></dgm:layoutNode>` +
         `</dgm:forEach></dgm:layoutNode></dgm:forEach></dgm:layoutNode>` +
-        `<dgm:qryLst/><dgm:clrData/><dgm:ruleLst/><dgm:layoutVarLst/><dgm:algLst/>` +
+        `<dgm:qryLst/><dgm:clrData/><dgm:ruleLst>${ruleDefs}</dgm:ruleLst>` +
+        `<dgm:layoutVarLst/><dgm:algLst>${algDefs}</dgm:algLst>` +
         `</dgm:layoutDef>`;
 }
 

@@ -5,7 +5,7 @@ A lightweight PPTX parsing library that makes working with PowerPoint files simp
 ## Features
 
 - **Simple & Easy** — Parse and convert PPTX files with just a few lines of code
-- **Zero Dependencies** — No framework lock-in, works in any JavaScript/TypeScript project
+- **No Framework Lock-in** — Works in any JavaScript/TypeScript project; runtime dependencies are limited to file/format handling (ZIP, DOCX, PDF, Markdown, HTML parsing)
 - **Dual Conversion** — Parse PPTX to HTML or JSON, and serialize JSON (or the fluent `PPTXComposer`) back to a valid PPTX file
 - **Format Conversion** — Export PPTX to DOCX / PDF / Markdown / HTML via a pluggable converter registry (`@fefeding/ppt-parser/convert`)
 - **Comprehensive Elements** — Text, shapes, tables, images, charts and more

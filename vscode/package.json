@@ -1,6 +1,6 @@
 {
   "name": "vscode-pptx",
-  "displayName": "PPTX Editor",
+  "displayName": "%package.displayName%",
   "description": "VSCode PPTX preview and editor extension powered by pptx-parser (default handler for .pptx)",
   "version": "0.1.35",
   "publisher": "fefeding",
@@ -33,7 +33,7 @@
     "customEditors": [
       {
         "viewType": "pptx-parser.pptxEditor",
-        "displayName": "PPTX Editor",
+        "displayName": "%customEditor.pptx%",
         "selector": [
           {
             "filenamePattern": "*.pptx"
@@ -43,17 +43,17 @@
       }
     ],
     "configuration": {
-      "title": "PPTX Editor",
+      "title": "%config.title%",
       "properties": {
         "pptxViewer.grid": {
           "type": "boolean",
           "default": false,
-          "description": "Show the editing grid on the PPTX canvas by default."
+          "description": "%config.grid%"
         },
         "pptxViewer.snap": {
           "type": "boolean",
           "default": true,
-          "description": "Snap elements to guides and slide edges while dragging."
+          "description": "%config.snap%"
         }
       }
     },
@@ -134,8 +134,10 @@
     "watch": "node esbuild.js --watch",
     "dev": "node esbuild.js --watch",
     "verify:convert": "node scripts/verify-convert.mjs",
+    "verify:package": "node scripts/verify-package.mjs",
+    "type-check": "tsc --noEmit -p tsconfig.json",
     "check:l10n": "node scripts/check-l10n.mjs",
-    "verify": "node scripts/check-l10n.mjs && node scripts/verify-convert.mjs",
+    "verify": "npm run type-check && node scripts/check-l10n.mjs && node scripts/verify-package.mjs && node scripts/verify-convert.mjs",
     "package": "vsce package",
     "publish": "vsce publish"
   },
