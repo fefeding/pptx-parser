@@ -70,6 +70,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The extension inlines ../src and type-checks it; those imports resolve from
+      # the repository root, which the vscode-only npm ci step does not populate.
+      - name: Install library dependencies for type-check
+        working-directory: .
+        run: npm install --no-audit --no-fund
+
       - name: Verify extension scripts
         run: npm run verify
 
