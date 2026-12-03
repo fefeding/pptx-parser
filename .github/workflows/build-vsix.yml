@@ -81,6 +81,14 @@ jobs:
         run: node scripts/check-l10n.mjs
       - name: Verify contribution points
         run: node scripts/verify-package.mjs
+      # The sample deck contains Chinese text; PDF generation requires a real CJK font,
+      # and ubuntu-latest ships none of the single-file candidates the converter probes.
+      - name: Install CJK font for conversion verification
+        run: |
+          sudo mkdir -p /usr/share/fonts/opentype/noto
+          curl -fsSL -o /tmp/NotoSansSC-Regular.otf \
+            https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf
+          sudo cp /tmp/NotoSansSC-Regular.otf /usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf
       - name: Verify conversion chain
         run: |
           node scripts/verify-convert.mjs > /tmp/verify-convert.log 2>&1 || {
