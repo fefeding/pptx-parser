@@ -82,7 +82,12 @@ jobs:
       - name: Verify contribution points
         run: node scripts/verify-package.mjs
       - name: Verify conversion chain
-        run: node scripts/verify-convert.mjs
+        run: |
+          node scripts/verify-convert.mjs > /tmp/verify-convert.log 2>&1 || {
+            tail -n 40 /tmp/verify-convert.log
+            echo "::error::verify-convert failed: $(tail -n 5 /tmp/verify-convert.log | tr '\n' ' ')"
+            exit 1
+          }
 
       # Tagged releases must match the extension's package.json version so the artifact is unambiguous.
       - name: Verify tag matches extension version
