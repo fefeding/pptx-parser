@@ -76,8 +76,14 @@ jobs:
         working-directory: .
         run: npm install --no-audit --no-fund
 
-      - name: Verify extension scripts
-        run: npm run verify
+      - name: Type check extension
+        run: npm run type-check
+      - name: Check localization
+        run: node scripts/check-l10n.mjs
+      - name: Verify contribution points
+        run: node scripts/verify-package.mjs
+      - name: Verify conversion chain
+        run: node scripts/verify-convert.mjs
 
       # Tagged releases must match the extension's package.json version so the artifact is unambiguous.
       - name: Verify tag matches extension version
