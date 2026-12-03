@@ -84,8 +84,8 @@ jobs:
       - name: Verify conversion chain
         run: |
           node scripts/verify-convert.mjs > /tmp/verify-convert.log 2>&1 || {
-            tail -n 40 /tmp/verify-convert.log
-            echo "::error::verify-convert failed: $(tail -n 5 /tmp/verify-convert.log | tr '\n' ' ')"
+            cat /tmp/verify-convert.log
+            echo "::error::verify-convert failed: $(cat /tmp/verify-convert.log | tr '\n' ' ')"
             exit 1
           }
 

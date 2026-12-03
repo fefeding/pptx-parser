@@ -130,14 +130,18 @@ const vscodeStub = {
   Uri: { joinPath: () => fakeUri('/tmp'), file: (p) => fakeUri(p) },
   EventEmitter: class { constructor() { this.event = () => ({ dispose() {} }); } fire() {} dispose() {} },
   ProgressLocation: { Notification: 15 },
-  ConfigurationTarget: { Global: 1, Workspace: 2 },
+  ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
   env: { language: 'en' },
   workspace: {
     fs: {
       readFile: async () => new Uint8Array(readFileSync(path.join(examples, files[0]))),
       writeFile: async (uri, bytes) => written.push([uri.fsPath, Buffer.from(bytes)])
     },
-    getConfiguration: () => ({ get: (key, fallback) => (key === 'snap' ? true : fallback ?? false), update: async () => {} }),
+    getConfiguration: () => ({
+      get: (key, fallback) => (key === 'snap' ? true : fallback ?? false),
+      update: async () => {},
+      inspect: () => ({})
+    }),
     createFileSystemWatcher: () => ({ onDidChange() {}, onDidDelete() {}, dispose() {} }),
     onDidChangeConfiguration: () => ({ dispose() {} })
   },
