@@ -61,6 +61,8 @@ export const en = {
   'grp.showSettings': 'Show Settings',
   'grp.zoom': 'Zoom',
   'grp.window': 'Window',
+  'grp.viewMode': 'View Mode',
+  'grp.show': 'Show',
   'grp.help': 'Help',
 
   // ---------- commands (labels + tooltips, shared by ribbon and menus) ----------
@@ -152,6 +154,8 @@ export const en = {
   'cmd.exportHtml': 'Export as HTML',
   'cmd.convertFormat': 'Convert Document',
   'grp.export': 'Export',
+  'grp.exportImage': 'Export as Image',
+  'grp.exportDoc': 'Export as Document',
 
   // ---------- slide panel ----------
   'panel.slides': 'Slides',
@@ -593,6 +597,18 @@ export const en = {
   'data.theme.dark': 'Midnight',
   'data.theme.warm': 'Warm Orange',
   'data.theme.rose': 'Rose',
+  'data.themeColor.dk1': 'Dark 1 (Text)',
+  'data.themeColor.lt1': 'Light 1 (Background)',
+  'data.themeColor.dk2': 'Dark 2 (Title)',
+  'data.themeColor.lt2': 'Light 2',
+  'data.themeColor.accent1': 'Accent 1',
+  'data.themeColor.accent2': 'Accent 2',
+  'data.themeColor.accent3': 'Accent 3',
+  'data.themeColor.accent4': 'Accent 4',
+  'data.themeColor.accent5': 'Accent 5',
+  'data.themeColor.accent6': 'Accent 6',
+  'data.themeColor.hlink': 'Hyperlink',
+  'data.themeColor.folHlink': 'Followed Hyperlink',
   'data.layout.title': 'Title Slide',
   'data.layout.titleBody': 'Title and Content',
   'data.layout.titleOnly': 'Title Only',

@@ -573,18 +573,20 @@ function onWindowResize(): void {
  */
 function ribbonCaps(): Record<string, boolean | string> {
   const editing = state.mode === 'edit';
-  const sel = editing ? store.selected() : [];
+  // host 直接以 edit 模式下发 init 时 store.doc 尚未建立，getter 会抛错
+  const ready = editing && !!store.doc;
+  const sel: any[] = ready ? store.selected() : [];
   const one = sel.length === 1 ? sel[0] : null;
   const texty = !!one && (one.type === 'text' || (one.paragraphs || []).length > 0);
   // 渐变填充没有单一 color（渲染端读 stops），色板取首个停点色才能反映当前外观
   const fill = one && one.fill ? (typeof one.fill === 'object' && (one.fill.color || one.fill.stops?.[0]?.color) ? (one.fill.color || one.fill.stops[0].color) : typeof one.fill === 'string' && one.fill !== 'none' ? one.fill : '') : '';
   const line = one && one.line && one.line !== 'none' ? one.line.color || '#000000' : '#000000';
-  const bg = editing ? store.slide?.background : '';
+  const bg = ready ? store.slide?.background : '';
   return {
     edit: editing,
     preview: !editing,
-    canUndo: editing && store.canUndo(),
-    canRedo: editing && store.canRedo(),
+    canUndo: ready && store.canUndo(),
+    canRedo: ready && store.canRedo(),
     selection: sel.length > 0,
     single: sel.length === 1,
     multi: sel.length > 1,
@@ -593,9 +595,9 @@ function ribbonCaps(): Record<string, boolean | string> {
     ungroupable: sel.some((el: any) => el.type === 'group'),
     locked: sel.length > 0 && sel.every((el: any) => el.locked),
     elementHidden: sel.length > 0 && sel.every((el: any) => el.hidden),
-    manySlides: editing && store.slideCount > 1,
+    manySlides: ready && store.slideCount > 1,
     notFirstSlide: state.current > 0,
-    notLastSlide: editing && state.current < store.slideCount - 1,
+    notLastSlide: ready && state.current < store.slideCount - 1,
     fitZoom: state.userZoom == null,
     presenting: presentEl.classList.contains('on'),
     // values shown by selects / colour swatches
@@ -680,16 +682,17 @@ function ribbonState(): RibbonState {
   // In preview mode the editor document isn't loaded (`store.doc === null`), so every store
   // lookup has to go through the mode-aware `slideCount()` instead of `store.slideCount`.
   const editing = state.mode === 'edit';
-  const trans: any = (editing && store.slide?.transition) || {};
-  const anims: any[] = editing
+  const ready = editing && !!store.doc;
+  const trans: any = (ready && store.slide?.transition) || {};
+  const anims: any[] = ready
     ? (Array.isArray(store.slide?.animations) ? store.slide.animations : [])
-    : previewAnimations();
-  const themeId = editing ? (typeof store.doc?.theme === 'string' ? store.doc.theme : 'blue') : '';
+    : editing ? [] : previewAnimations();
+  const themeId = ready && typeof store.doc.theme === 'string' ? store.doc.theme : '';
   return {
     mode: state.mode,
     dirty: state.dirty,
-    canUndo: editing && store.canUndo(),
-    canRedo: editing && store.canRedo(),
+    canUndo: ready && store.canUndo(),
+    canRedo: ready && store.canRedo(),
     zoom: state.zoom,
     grid: state.grid,
     snap: store.snap !== false,
@@ -698,14 +701,14 @@ function ribbonState(): RibbonState {
     presenting: presentEl.classList.contains('on'),
     slideCount: slideCount(),
     slideIndex: state.current,
-    slideHidden: editing ? !!store.slide?.hidden : false,
+    slideHidden: ready ? !!store.slide?.hidden : false,
     theme: themeId,
-    sizeKey: editing ? store.doc?.sizeKey || '16:9' : '',
+    sizeKey: ready ? store.doc.sizeKey || '16:9' : '',
     transition: { type: trans.type || 'none', duration: trans.duration ?? 800, advanceOnClick: trans.advanceOnClick !== false },
     animations: anims.map((a, index) => ({ index, text: animLabel(a) })),
-    animIndex: editing ? currentAnimIndex() : -1,
+    animIndex: ready ? currentAnimIndex() : -1,
     animPick: (() => {
-      if (!editing) return { cls: 'entr', type: 'fadeIn', trigger: 'afterPrev', direction: 'l', duration: '500' };
+      if (!ready) return { cls: 'entr', type: 'fadeIn', trigger: 'afterPrev', direction: 'l', duration: '500' };
       const cur: any = anims[currentAnimIndex()] || null;
       return {
         cls: cur?.presetClass || 'entr',
@@ -1385,7 +1388,8 @@ function renderAll() {
 }
 
 function slideCount(): number {
-  return state.mode === 'edit' ? store.slideCount : state.preview?.slides.length || 0;
+  if (state.mode === 'edit') return store.doc ? store.slideCount : 0;
+  return state.preview?.slides.length || 0;
 }
 
 /**
@@ -3021,6 +3025,40 @@ function patchThemeXmlColor(xml: string, slot: string, color: string): string {
   return xml.replace(re, `$1<a:srgbClr val="${color.replace(/^#/, '')}"/>$2`);
 }
 
+const THEME_COLOR_SLOTS = [
+  'dk1', 'lt1', 'dk2', 'lt2',
+  'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6',
+  'hlink', 'folHlink'
+];
+
+/** 取文档实际使用的主题色：优先 themeXml 的 a:clrScheme，兼容导入后 doc.theme 的语义字段。 */
+function themePalette(doc: any): Record<string, string> {
+  const out: Record<string, string> = {};
+  const th: any = doc && doc.theme;
+  if (th && typeof th === 'object') {
+    if (th.colors) {
+      for (const [k, v] of Object.entries(th.colors)) if (typeof v === 'string') out[k] = v;
+    } else {
+      const mapped: Record<string, any> = { lt1: th.bg, lt2: th.panel, dk1: th.text, dk2: th.title, accent1: th.accent };
+      for (const [k, v] of Object.entries(mapped)) {
+        if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) out[k] = v;
+      }
+      (Array.isArray(th.accents) ? th.accents : []).forEach((v: any, i: number) => {
+        if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) out[`accent${i + 1}`] = v;
+      });
+    }
+  }
+  const xml: string = typeof doc?.themeXml === 'string' ? doc.themeXml : '';
+  if (xml) {
+    for (const slot of THEME_COLOR_SLOTS) {
+      const m = xml.match(new RegExp(`<a:${slot}\\b[^>]*>([\\s\\S]*?)<\\/a:${slot}>`, 'i'));
+      const c = m && m[1].match(/<a:(?:srgbClr|sysClr|hslClr)[^>]*?(?:val|lastClr)="([0-9a-fA-F]{6})"/);
+      if (c) out[slot] = '#' + c[1];
+    }
+  }
+  return out;
+}
+
 function updateThemeColor(slot: string, value: string) {
   runAction(() => store.update((doc: any) => {
     if (!doc.theme || typeof doc.theme === 'string') doc.theme = { colors: {} };
@@ -3057,11 +3095,22 @@ function renderSlideInspector(slide: any) {
     ])
   );
   inspectorEl.append(h('h4', {}, [t('insp.themeColors')]));
-  const themeColors: any = (store.doc.theme && typeof store.doc.theme === 'object' && store.doc.theme.colors) || {};
-  for (const slot of ['dk1', 'lt1', 'dk2', 'lt2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink']) {
-    const raw = String(themeColors[slot] || '000000').replace(/^#/, '');
-    inspectorEl.append(colorField(`${slot} · ${data('themeColor', slot, slot)}`, `#${raw}`, (v) => updateThemeColor(slot, v)));
+  const palette = themePalette(store.doc);
+  const swatches = h('div', { class: 'theme-swatches' });
+  for (const slot of THEME_COLOR_SLOTS) {
+    const color = /^#[0-9a-f]{6}$/i.test(String(palette[slot] || '')) ? palette[slot] : '#cccccc';
+    const name = data('themeColor', slot, slot);
+    const input = h('input', { type: 'color', value: toHex(color) });
+    input.addEventListener('input', () => updateThemeColor(slot, input.value));
+    swatches.append(
+      h('label', { class: 'theme-swatch', title: `${name} · ${color}` }, [
+        h('span', { class: 'theme-swatch-chip', style: `background:${color}` }),
+        h('span', { class: 'theme-swatch-name' }, [name]),
+        input
+      ])
+    );
   }
+  inspectorEl.append(swatches);
   const curTrans: any = slide?.transition || {};
   inspectorEl.append(
     selectField(

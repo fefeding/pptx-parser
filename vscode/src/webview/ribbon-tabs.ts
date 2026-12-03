@@ -443,32 +443,40 @@ export function buildTabs(b: RibbonBuilders, api: RibbonApi): RibbonTab[] {
   ]);
 
   // ---------- 视图 / View ----------
+  // One horizontal row per group: the old single-column "窗口" groups read like a stray
+  // vertical rail, and seven export buttons under one caption left the caption adrift.
   add('view', t('tab.view'), [
-    b.group(t('grp.window'), [
-      [b.miniButton({ ico: 'edit', title: t('cmd.modeEdit'), needs: 'preview', onClick: () => api.cmd('setMode', 'edit') })],
-      [b.miniButton({ ico: 'showSlide', title: t('cmd.modePreview'), needs: 'edit', onClick: () => api.cmd('setMode', 'preview') })],
-      [b.miniButton({ ico: 'props', title: t('cmd.docProps'), onClick: () => api.cmd('docProps') })],
-      [b.miniButton({ ico: 'props', title: t('cmd.masterView'), onClick: () => api.cmd('masterView') })]
+    b.group(t('grp.viewMode'), [
+      [
+        b.miniButton({ ico: 'edit', title: t('cmd.modeEdit'), needs: 'preview', onClick: () => api.cmd('setMode', 'edit') }),
+        b.miniButton({ ico: 'showSlide', title: t('cmd.modePreview'), needs: 'edit', onClick: () => api.cmd('setMode', 'preview') }),
+        b.miniButton({ ico: 'props', title: t('cmd.docProps'), onClick: () => api.cmd('docProps') }),
+        b.miniButton({ ico: 'props', title: t('cmd.masterView'), onClick: () => api.cmd('masterView') })
+      ]
     ]),
-    b.group(t('grp.window'), [
-      [b.miniButton({ ico: 'grid', title: t('cmd.grid'), needs: 'edit', active: (s) => s.grid, onClick: () => api.cmd('grid') })],
-      [b.miniButton({ ico: 'snap', title: t('cmd.snap'), needs: 'edit', active: (s) => s.snap, onClick: () => api.cmd('snap') })],
-      [b.miniButton({ ico: 'grid', title: t('cmd.ruler'), active: (s) => s.ruler, onClick: () => api.cmd('ruler') })],
-      [b.miniButton({ ico: 'snap', title: t('cmd.guides'), needs: 'edit', active: (s) => s.guides, onClick: () => api.cmd('guides') })],
-      [b.miniButton({ ico: 'notes', title: t('grp.window'), needs: 'edit', onClick: () => api.cmd('toggleInspector') })]
+    b.group(t('grp.show'), [
+      [
+        b.miniButton({ ico: 'grid', title: t('cmd.grid'), needs: 'edit', active: (s) => s.grid, onClick: () => api.cmd('grid') }),
+        b.miniButton({ ico: 'snap', title: t('cmd.snap'), needs: 'edit', active: (s) => s.snap, onClick: () => api.cmd('snap') }),
+        b.miniButton({ ico: 'grid', title: t('cmd.ruler'), active: (s) => s.ruler, onClick: () => api.cmd('ruler') }),
+        b.miniButton({ ico: 'snap', title: t('cmd.guides'), needs: 'edit', active: (s) => s.guides, onClick: () => api.cmd('guides') }),
+        b.miniButton({ ico: 'notes', title: t('insp.notes'), needs: 'edit', onClick: () => api.cmd('toggleInspector') })
+      ]
     ]),
-    b.group(t('grp.export'), [
+    b.group(t('grp.exportImage'), [
       [
         b.bigButton({ ico: 'picture', label: t('cmd.exportImage'), onClick: () => api.cmd('exportImage') }),
         b.bigButton({ ico: 'download', label: t('cmd.exportImages'), onClick: () => api.cmd('exportImages') }),
+        b.bigButton({ ico: 'picture', label: t('cmd.exportPdfRaster'), onClick: () => api.cmd('exportPdf') })
+      ]
+    ]),
+    b.group(t('grp.exportDoc'), [
+      [
         b.bigButton({ ico: 'save', label: t('cmd.exportPdfVector'), onClick: () => api.cmd('convertTo', 'pdf') }),
         b.bigButton({ ico: 'swap', label: t('cmd.convertFormat'), onClick: () => api.cmd('convertFormat') }),
         b.bigButton({ ico: 'doc', label: t('cmd.exportDocx'), onClick: () => api.cmd('convertTo', 'docx') }),
         b.bigButton({ ico: 'md', label: t('cmd.exportMd'), onClick: () => api.cmd('convertTo', 'md') }),
         b.bigButton({ ico: 'code', label: t('cmd.exportHtml'), onClick: () => api.cmd('convertTo', 'html') })
-      ],
-      [
-        b.miniButton({ ico: 'picture', title: t('cmd.exportPdfRaster'), onClick: () => api.cmd('exportPdf') })
       ]
     ])
   ]);

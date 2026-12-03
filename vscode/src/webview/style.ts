@@ -49,26 +49,29 @@ button { font-family: inherit; }
 .ribbon { display: flex; flex-direction: column; flex: 0 0 auto; background: var(--panel); border-bottom: 1px solid var(--border); }
 
 .rb-titlebar {
-  display: flex; align-items: stretch; gap: 6px; padding: 0 6px 0 10px;
-  background: var(--panel); font-size: 12px; min-height: 36px;
+  display: flex; align-items: center; gap: 8px; padding: 3px 8px;
+  background: var(--panel); font-size: 12px; min-height: 40px;
 }
 .rb-doc { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
 .rb-doc-title { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 26vw; }
 .rb-dirty { width: 7px; height: 7px; border-radius: 50%; background: transparent; flex: 0 0 auto; }
 .rb-dirty.on { background: var(--accent); }
-.rb-qat { display: flex; align-items: center; gap: 2px; }
+/* Quick-access cluster gets a subtle "pill" so it reads as a separate zone from the tabs. */
+.rb-qat { display: flex; align-items: center; gap: 1px; padding: 2px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px; }
+.rb-qat-right { padding: 0; background: transparent; border: 0; gap: 6px; }
+.rb-vsep { width: 1px; height: 20px; background: var(--border); flex: 0 0 auto; }
 .rb-spring { flex: 1 1 auto; }
 .rb-collapse { align-self: center; }
 .rb-collapse .ico { transform: rotate(180deg); }
 .rb-collapse.flip .ico { transform: rotate(0deg); }
 
-.rb-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; margin-right: 2px; }
+.rb-seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel-2); }
 .rb-seg-btn {
-  background: transparent; color: var(--text); border: 0; padding: 3px 10px;
+  background: transparent; color: var(--text); border: 0; border-radius: 4px; padding: 3px 11px;
   font-size: 12px; cursor: pointer;
 }
 .rb-seg-btn:hover:not(.disabled) { background: var(--hover); }
-.rb-seg-btn.on { background: var(--accent-bg); }
+.rb-seg-btn.on { background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent-2); }
 .rb-seg-btn.disabled { opacity: .5; cursor: default; }
 /* 预览态把「编辑」做成醒目的主按钮，进入编辑态不必依赖右键菜单。 */
 .ribbon.rb-preview .rb-seg-btn.rb-mode-edit:not(.disabled) {
@@ -77,50 +80,60 @@ button { font-family: inherit; }
 .ribbon.rb-preview .rb-seg-btn.rb-mode-edit:not(.disabled):hover { filter: brightness(1.1); }
 
 /* Tab strip sits inline in the title bar; the active tab is marked by a bottom accent. */
-.rb-tabs { display: flex; align-items: stretch; gap: 1px; flex: 0 1 auto; margin: 0 2px; overflow: hidden; }
+.rb-tabs { display: flex; align-items: stretch; gap: 2px; flex: 0 1 auto; overflow: hidden; }
 .rb-tab {
-  background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 4px 4px 0 0;
-  color: var(--text); padding: 0 10px; font-size: 12px; cursor: pointer; white-space: nowrap;
+  background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 5px 5px 0 0;
+  color: var(--text); opacity: .82; padding: 0 11px; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
   display: inline-flex; align-items: center;
 }
-.rb-tab:hover { background: var(--hover); }
-.rb-tab.active { border-bottom-color: var(--accent-2); background: var(--panel-2); }
+.rb-tab:hover { background: var(--hover); opacity: 1; }
+.rb-tab.active {
+  opacity: 1; font-weight: 600; border-bottom-color: var(--accent-2);
+  background: linear-gradient(180deg, transparent, rgba(255,255,255,.055));
+}
 
 .rb-body { background: var(--panel-2); overflow-x: auto; overflow-y: hidden; }
-.rb-panel { display: flex; align-items: stretch; gap: 0; min-height: 92px; padding: 4px 2px 0; }
+.rb-panel { display: flex; align-items: stretch; gap: 0; min-height: 96px; padding: 6px 4px 2px; }
 .rb-group {
   display: flex; flex-direction: column; justify-content: space-between;
-  padding: 2px 8px 0; border-right: 1px solid var(--border); flex: 0 0 auto;
+  padding: 3px 11px 0; border-right: 1px solid var(--border); flex: 0 0 auto;
 }
 .rb-group:last-child { border-right: 0; }
 .rb-group-body { display: flex; flex-direction: column; gap: 3px; justify-content: center; flex: 1 1 auto; }
 .rb-group-title {
-  font-size: 10px; color: var(--muted); text-align: center; padding: 2px 0 3px;
-  white-space: nowrap;
+  font-size: 10px; color: var(--muted); text-align: center; padding: 4px 0 3px;
+  white-space: nowrap; letter-spacing: .04em; opacity: .85;
 }
-.rb-row { display: flex; align-items: center; gap: 2px; }
+.rb-row { display: flex; align-items: center; gap: 3px; }
 
 .rb-btn {
-  background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 4px;
+  background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 5px;
   cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  padding: 2px 6px; font-size: 12px;
+  padding: 2px 6px; font-size: 12px; transition: background .12s ease, border-color .12s ease;
 }
 .rb-btn:hover:not(.disabled) { background: var(--hover); border-color: var(--border); }
 .rb-btn.disabled { opacity: .38; cursor: default; }
 .rb-btn.on { background: var(--accent-bg); border-color: var(--accent-2); }
-.rb-btn-mini { min-width: 24px; height: 24px; padding: 2px 4px; }
+.rb-btn-mini { min-width: 26px; height: 26px; padding: 2px 4px; }
 /* 保存按钮：有未保存改动时高亮（.on）并在右上角显示小圆点 */
 .rb-save { position: relative; }
 .rb-save.on::after {
   content: ''; position: absolute; right: 0; top: 0;
   width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
 }
-.rb-btn-big { flex-direction: column; gap: 2px; height: 58px; min-width: 52px; padding: 4px 6px; font-size: 11px; }
+/* Big buttons: an icon tile over a centred, wrapping caption — long export labels stay readable. */
+.rb-btn-big { flex-direction: column; gap: 4px; height: 62px; min-width: 68px; max-width: 104px; padding: 4px 6px; font-size: 11px; }
+.rb-btn-big > span { line-height: 1.25; white-space: normal; text-align: center; }
+.rb-btn-big .rb-ico {
+  width: 28px; height: 28px; align-items: center; justify-content: center;
+  border-radius: 7px; background: rgba(255,255,255,.05);
+}
+.rb-btn-big:hover:not(.disabled) .rb-ico { background: var(--accent-bg); }
 .rb-btn-big .rb-glyph { font-size: 14px; }
 .rb-glyph { font-size: 13px; line-height: 1; }
 .rb-split { display: flex; align-items: stretch; }
-.rb-split-main { border-radius: 4px 0 0 4px; }
-.rb-split-arrow { width: 14px; height: 58px; border-radius: 0 4px 4px 0; padding: 0; margin-left: 1px; }
+.rb-split-main { border-radius: 5px 0 0 5px; }
+.rb-split-arrow { width: 14px; height: 62px; border-radius: 0 5px 5px 0; padding: 0; margin-left: 1px; }
 .rb-ico { display: inline-flex; align-items: center; }
 .rb-ico svg { display: block; }
 
@@ -206,14 +219,16 @@ button { font-family: inherit; }
 
 /* ================= Main area ================= */
 .main { display: flex; flex: 1 1 auto; min-height: 0; }
-.slides-panel { width: 180px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex: 0 0 auto; }
-.sp-head { padding: 5px 6px 5px 8px; font-size: 12px; color: var(--muted); display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
-.sp-new { padding: 2px 6px; }
-.find-bar { padding: 5px 6px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; }
+.slides-panel { width: 196px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex: 0 0 auto; }
+.sp-head { padding: 6px 8px; font-size: 11px; color: var(--muted); display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); background: var(--panel-2); min-height: 32px; }
+.sp-new { padding: 2px 5px; border-color: transparent; background: transparent; }
+.sp-new:hover { background: var(--hover); }
+.find-bar { padding: 6px 8px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
 .find-line { display: flex; align-items: center; gap: 2px; }
-.find-input { min-width: 0; flex: 1 1 auto; font-size: 11px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 3px; background: var(--vscode-input-background, var(--bg)); color: inherit; }
-.find-line .btn { padding: 1px 4px; font-size: 11px; flex: 0 0 auto; }
-.find-count { font-size: 10px; color: var(--muted); min-width: 28px; text-align: right; flex: 0 0 auto; }
+.find-input { min-width: 0; flex: 1 1 auto; font-size: 11px; padding: 2px 6px; height: 23px; border: 1px solid var(--border); border-radius: 4px; background: var(--vscode-input-background, var(--bg)); color: inherit; }
+.find-line .btn { padding: 1px 5px; font-size: 11px; flex: 0 0 auto; border-color: transparent; background: transparent; }
+.find-line .btn:hover { background: var(--hover); }
+.find-count { font-size: 10px; color: var(--muted); min-width: 28px; text-align: center; flex: 0 0 auto; background: var(--panel-2); border-radius: 9px; padding: 1px 5px; }
 .sp-list { overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
 .thumb {
   position: relative; border: 2px solid transparent; border-radius: 4px; cursor: pointer; background: #fff;
@@ -232,14 +247,15 @@ button { font-family: inherit; }
 
 /* Slide panel head: title takes the slack so the view tabs and the "new slide" button sit right. */
 .sp-head { gap: 4px; }
-.sp-head > .sp-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sp-tabs { display: inline-flex; gap: 2px; flex: 0 0 auto; }
+.sp-head > .sp-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; }
+.sp-tabs { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
 .sp-tab {
-  background: transparent; border: 1px solid transparent; border-radius: 4px;
-  color: var(--muted); cursor: pointer; font-size: 11px; font-family: inherit; padding: 2px 5px;
+  background: transparent; border: 0; border-radius: 0;
+  color: var(--muted); cursor: pointer; font-size: 11px; font-family: inherit; padding: 2px 7px;
 }
-.sp-tab:hover { background: var(--panel-2); }
-.sp-tab.on { background: var(--accent-bg); border-color: var(--accent-2); color: var(--text); }
+.sp-tab + .sp-tab { border-left: 1px solid var(--border); }
+.sp-tab:hover { background: var(--hover); color: var(--text); }
+.sp-tab.on { background: var(--accent-bg); box-shadow: inset 0 -2px 0 var(--accent-2); color: var(--text); }
 
 /* Outline view: one compact row per slide (number + title) — cheap to scroll through long decks. */
 .sp-list.ol-mode { gap: 1px; padding: 4px; }
@@ -496,11 +512,19 @@ button { font-family: inherit; }
   margin: 0 -10px; padding: 8px 10px 7px; border-bottom: 1px solid var(--border);
   display: flex; align-items: center; gap: 8px;
 }
-.insp-head h3 { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The slide counter is the panel's identity, not a section heading: keep it calm and readable. */
+.insp-head h3 {
+  flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text); font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0;
+}
+.insp-head h3::before {
+  content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 7px;
+  border-radius: 50%; background: var(--accent-2); vertical-align: middle;
+}
 .insp-toggle {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px;
   background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
-  border-radius: 4px; padding: 2px 6px; cursor: pointer; font-size: 11px; font-family: inherit;
+  border-radius: 5px; padding: 3px 7px; cursor: pointer; font-size: 11px; font-family: inherit;
 }
 .insp-toggle:hover { background: var(--panel-3); }
 .insp-toggle.on { background: var(--accent-bg); border-color: var(--accent-2); }
@@ -515,6 +539,12 @@ button { font-family: inherit; }
   border-radius: 4px; padding: 4px 6px; font-size: 12px; font-family: inherit;
 }
 .field input[type=color] { width: 36px; height: 26px; padding: 0; border: 1px solid var(--border); background: none; }
+/* 主题配色：紧凑两列色板，避免 12 个整行字段把属性面板撑满。 */
+.theme-swatches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 8px; margin: 0 0 8px; }
+.theme-swatch { display: flex; align-items: center; gap: 5px; min-width: 0; cursor: pointer; }
+.theme-swatch-chip { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--border); flex: 0 0 auto; }
+.theme-swatch-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 10px; }
+.theme-swatch input[type=color] { width: 24px; height: 20px; padding: 0; border: 1px solid var(--border); background: none; flex: 0 0 auto; }
 .field textarea { resize: vertical; min-height: 60px; }
 .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .row .btn { flex: 1 1 auto; justify-content: center; }

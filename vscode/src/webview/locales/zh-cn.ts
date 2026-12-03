@@ -57,6 +57,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   'grp.showSettings': '放映设置',
   'grp.zoom': '缩放',
   'grp.window': '窗口',
+  'grp.viewMode': '视图模式',
+  'grp.show': '显示',
   'grp.help': '帮助',
 
   // ---------- 命令（功能区与右键菜单共用） ----------
@@ -148,6 +150,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   'cmd.exportHtml': '导出 HTML',
   'cmd.convertFormat': '转换文档格式',
   'grp.export': '导出',
+  'grp.exportImage': '导出为图片',
+  'grp.exportDoc': '导出为文档',
 
   // ---------- 幻灯片窗格 ----------
   'panel.slides': '幻灯片',
@@ -589,6 +593,18 @@ export const zhCN: Record<keyof typeof en, string> = {
   'data.theme.dark': '深夜蓝',
   'data.theme.warm': '暖阳橙',
   'data.theme.rose': '玫瑰粉',
+  'data.themeColor.dk1': '深色 1（正文）',
+  'data.themeColor.lt1': '浅色 1（背景）',
+  'data.themeColor.dk2': '深色 2（标题）',
+  'data.themeColor.lt2': '浅色 2',
+  'data.themeColor.accent1': '强调色 1',
+  'data.themeColor.accent2': '强调色 2',
+  'data.themeColor.accent3': '强调色 3',
+  'data.themeColor.accent4': '强调色 4',
+  'data.themeColor.accent5': '强调色 5',
+  'data.themeColor.accent6': '强调色 6',
+  'data.themeColor.hlink': '超链接',
+  'data.themeColor.folHlink': '已访问超链接',
   'data.layout.title': '标题页',
   'data.layout.titleBody': '标题 + 正文',
   'data.layout.titleOnly': '仅标题',

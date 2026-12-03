@@ -423,7 +423,7 @@ export function createRibbon(api: RibbonApi): { root: HTMLElement; sync(s: Ribbo
     writeStore(COLLAPSE_KEY, '0');
   }
 
-  const rightQat = h('div', { class: 'rb-qat' }, [
+  const rightQat = h('div', { class: 'rb-qat rb-qat-right' }, [
     modeGroup,
     miniButton({ ico: 'help', title: withAccel(t('cmd.shortcuts'), '?'), onClick: () => api.cmd('shortcuts') }).el
   ]);
@@ -445,9 +445,11 @@ export function createRibbon(api: RibbonApi): { root: HTMLElement; sync(s: Ribbo
       miniButton({ ico: 'redo', title: withAccel(t('cmd.redo'), 'mod+y'), needs: 'canRedo', onClick: () => api.cmd('redo') }).el,
       miniButton({ ico: 'present', title: withAccel(t('tbar.present'), 'f5'), onClick: () => api.cmd('present') }).el
     ]),
+    h('div', { class: 'rb-vsep', 'aria-hidden': 'true' }),
     previewMenuBtn,
     tabsEl,
     h('div', { class: 'rb-spring' }),
+    h('div', { class: 'rb-vsep', 'aria-hidden': 'true' }),
     rightQat,
     collapseBtn
   ]);
