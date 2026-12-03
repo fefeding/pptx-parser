@@ -73,8 +73,7 @@ jobs:
       # The extension inlines ../src and type-checks it; those imports resolve from
       # the repository root, which the vscode-only npm ci step does not populate.
       - name: Install library dependencies for type-check
-        working-directory: .
-        run: npm install --no-audit --no-fund
+        run: npm install --prefix .. --no-audit --no-fund
 
       - name: Type check extension
         run: npm run type-check
