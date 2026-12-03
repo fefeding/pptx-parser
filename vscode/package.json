@@ -2,7 +2,7 @@
   "name": "vscode-pptx",
   "displayName": "%package.displayName%",
   "description": "VSCode PPTX preview and editor extension powered by pptx-parser (default handler for .pptx)",
-  "version": "0.1.38",
+  "version": "0.1.39",
   "publisher": "fefeding",
   "license": "MIT",
   "repository": {
