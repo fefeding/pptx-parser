@@ -1,5 +1,5 @@
 /**
- * @fefeding/ppt-parser v1.0.35
+ * @fefeding/ppt-parser v1.0.36
  * PPTX文件解析与序列化核心库，纯TS编写，支持解析PPTX为JSON结构、JSON序列化为标准PPTX文件，无框架依赖
  * MIT License
  */
@@ -7100,7 +7100,7 @@ function getNumTypeNum(numTyp, num) {
 async function genSpanElement(node, rIndex, pNode, textBodyNode, pFontStyle, slideLayoutSpNode, idx, type, rNodeLength, warpObj, isBullate) {
     let text_style = "";
     let lstStyle = textBodyNode["a:lstStyle"];
-    warpObj["slideMasterTextStyles"];
+    let slideMasterTextStyles = warpObj["slideMasterTextStyles"];
     let text = node["a:t"];
     let rtlColAttr = PPTXXmlUtils.getTextByPathList(textBodyNode, ["a:bodyPr", "attrs", "rtlCol"]);
     let wrapAttr = PPTXXmlUtils.getTextByPathList(textBodyNode, ["a:bodyPr", "attrs", "wrap"]);
@@ -7240,11 +7240,11 @@ async function genSpanElement(node, rIndex, pNode, textBodyNode, pFontStyle, sli
     let font_size = PPTXStyleUtils.getFontSize(node, textBodyNode, pFontStyle, lvl, type, warpObj);
     text_style += `font-size:${font_size};` +
         "font-family:" + PPTXStyleUtils.getFontType(node, type, warpObj, pFontStyle) + ";" +
-        "font-weight:" + PPTXStyleUtils.getFontBold(node) + ";" +
-        "font-style:" + PPTXStyleUtils.getFontItalic(node) + ";" +
-        "text-decoration:" + PPTXStyleUtils.getFontDecoration(node) + ";" +
+        "font-weight:" + PPTXStyleUtils.getFontBold(node, type, slideMasterTextStyles) + ";" +
+        "font-style:" + PPTXStyleUtils.getFontItalic(node, type, slideMasterTextStyles) + ";" +
+        "text-decoration:" + PPTXStyleUtils.getFontDecoration(node, type, slideMasterTextStyles) + ";" +
         "text-align:" + PPTXStyleUtils.getTextHorizontalAlign(node, pNode, type, warpObj) + ";" +
-        "vertical-align:" + PPTXStyleUtils.getTextVerticalAlign(node) + ";";
+        "vertical-align:" + PPTXStyleUtils.getTextVerticalAlign(node, type, slideMasterTextStyles) + ";";
     text_style += styleText;
     if (isRtlLan) {
         styleText += "direction:rtl;";
@@ -14604,7 +14604,7 @@ const PPTXShapeUtils = (function () {
             }
             const svgHasShape = /<(path|rect|circle|ellipse|polygon|polyline|line)\b/.test(result);
             const divFill = svgHasShape ? "" : (await PPTXStyleUtils.getShapeFill(node, pNode, false, warpObj, source));
-            result += `<div class='block ${PPTXStyleUtils.getVerticalAlign(node, slideLayoutSpNode, slideMasterSpNode)} ${PPTXStyleUtils.getContentDir()}' _id='${id}' _idx='${idx}' _type='${type}' _name='${name}' style='${PPTXXmlUtils.getPosition(workingXfrmNode, pNode, slideLayoutXfrmNode, slideMasterXfrmNode, sType)}${PPTXXmlUtils.getSize(workingXfrmNode, slideLayoutXfrmNode, slideMasterXfrmNode)}${divFill}${transform3dStyle} z-index: ${order};'${dataAttrs1}${animationAttrs}>`;
+            result += `<div class='block ${PPTXStyleUtils.getVerticalAlign(node, slideLayoutSpNode, slideMasterSpNode, type)} ${PPTXStyleUtils.getContentDir(node, type, warpObj)}' _id='${id}' _idx='${idx}' _type='${type}' _name='${name}' style='${PPTXXmlUtils.getPosition(workingXfrmNode, pNode, slideLayoutXfrmNode, slideMasterXfrmNode, sType)}${PPTXXmlUtils.getSize(workingXfrmNode, slideLayoutXfrmNode, slideMasterXfrmNode)}${divFill}${transform3dStyle} z-index: ${order};'${dataAttrs1}${animationAttrs}>`;
             if (node["p:txBody"] !== undefined && (isUserDrawnBg === undefined || isUserDrawnBg === true)) {
                 if (type != "diagram" && type != "textBox") {
                     type = "shape";
@@ -14624,7 +14624,7 @@ const PPTXShapeUtils = (function () {
             if (animationData2) {
                 animationAttrs2 = ` data-animation='${JSON.stringify(animationData2)}'`;
             }
-            result += `<div class='block ${PPTXStyleUtils.getVerticalAlign(node, slideLayoutSpNode, slideMasterSpNode)} ${PPTXStyleUtils.getContentDir()}' _id='${id}' _idx='${idx}' _type='${type}' _name='${name}' style='${PPTXXmlUtils.getPosition(workingXfrmNode, pNode, slideLayoutXfrmNode, slideMasterXfrmNode, sType)}${PPTXXmlUtils.getSize(workingXfrmNode, slideLayoutXfrmNode, slideMasterXfrmNode)} z-index: ${order};'${dataAttrs2}${animationAttrs2}>`;
+            result += `<div class='block ${PPTXStyleUtils.getVerticalAlign(node, slideLayoutSpNode, slideMasterSpNode, type)} ${PPTXStyleUtils.getContentDir(node, type, warpObj)}' _id='${id}' _idx='${idx}' _type='${type}' _name='${name}' style='${PPTXXmlUtils.getPosition(workingXfrmNode, pNode, slideLayoutXfrmNode, slideMasterXfrmNode, sType)}${PPTXXmlUtils.getSize(workingXfrmNode, slideLayoutXfrmNode, slideMasterXfrmNode)} z-index: ${order};'${dataAttrs2}${animationAttrs2}>`;
             if (node["p:txBody"] !== undefined && (isUserDrawnBg === undefined || isUserDrawnBg === true)) {
                 if (type != "diagram" && type != "textBox") {
                     type = "shape";
@@ -14646,7 +14646,7 @@ const PPTXShapeUtils = (function () {
             if (animationData3) {
                 ` data-animation='${JSON.stringify(animationData3)}'`;
             }
-            result += `<div class='block ${PPTXStyleUtils.getVerticalAlign(node, slideLayoutSpNode, slideMasterSpNode)} ${PPTXStyleUtils.getContentDir()}' _id='${id}' _idx='${idx}' _type='${type}' _name='${name}' style='${PPTXXmlUtils.getPosition(slideXfrmNode, pNode, slideLayoutXfrmNode, slideMasterXfrmNode, sType)}${PPTXXmlUtils.getSize(slideXfrmNode, slideLayoutXfrmNode, slideMasterXfrmNode)}${PPTXStyleUtils.getBorder(node, pNode, false, "shape", warpObj)}${await PPTXStyleUtils.getShapeFill(node, pNode, false, warpObj, source)} z-index: ${order};'${dataAttrs3}>`;
+            result += `<div class='block ${PPTXStyleUtils.getVerticalAlign(node, slideLayoutSpNode, slideMasterSpNode, type)} ${PPTXStyleUtils.getContentDir(node, type, warpObj)}' _id='${id}' _idx='${idx}' _type='${type}' _name='${name}' style='${PPTXXmlUtils.getPosition(slideXfrmNode, pNode, slideLayoutXfrmNode, slideMasterXfrmNode, sType)}${PPTXXmlUtils.getSize(slideXfrmNode, slideLayoutXfrmNode, slideMasterXfrmNode)}${PPTXStyleUtils.getBorder(node, pNode, false, "shape", warpObj)}${await PPTXStyleUtils.getShapeFill(node, pNode, false, warpObj, source)} z-index: ${order};'${dataAttrs3}>`;
             if (node["p:txBody"] !== undefined && (isUserDrawnBg === undefined || isUserDrawnBg === true)) {
                 result += await PPTXTextUtils.genTextBody(node["p:txBody"], node, slideLayoutSpNode, slideMasterSpNode, type, idx, warpObj);
             }
@@ -15527,7 +15527,25 @@ async function processGroupSpNode(node, parentNode, wrapObj, source, settings) {
     result += '</div>';
     return result;
 }
+function isHiddenShapeNode(node) {
+    if (!node)
+        return false;
+    for (const nvKey of ['p:nvSpPr', 'p:nvPicPr', 'p:nvCxnSpPr', 'p:nvGraphicFramePr', 'p:nvGrpSpPr']) {
+        const nv = node[nvKey];
+        const cNvPr = nv && nv['p:cNvPr'];
+        const one = Array.isArray(cNvPr) ? cNvPr[0] : cNvPr;
+        const raw = one && one.attrs && one.attrs.hidden;
+        if (raw == null)
+            continue;
+        const v = String(raw).toLowerCase();
+        if (v === '1' || v === 'true' || v === 'on')
+            return true;
+    }
+    return false;
+}
 async function processNodesInSlide(nodeKey, nodeValue, nodes, wrapObj, source, shapeType, settings, parentNode) {
+    if (isHiddenShapeNode(nodeValue))
+        return '';
     switch (nodeKey) {
         case 'p:sp':
             return await processSpNode(nodeValue, parentNode, wrapObj, source, shapeType, settings);
@@ -15856,7 +15874,7 @@ async function getBackground(wrapObj, slideSize, index, settings) {
     const nodesSldLayout = PPTXXmlUtils.getTextByPathList(slideLayoutContent, ['p:sldLayout', 'p:cSld', 'p:spTree']);
     const nodesSldMaster = PPTXXmlUtils.getTextByPathList(slideMasterContent, ['p:sldMaster', 'p:cSld', 'p:spTree']);
     const showMasterSp = PPTXXmlUtils.getTextByPathList(slideLayoutContent, ['p:sldLayout', 'attrs', 'showMasterSp']);
-    const bgColor = await PPTXStyleUtils.getSlideBackgroundFill(wrapObj);
+    const bgColor = await PPTXStyleUtils.getSlideBackgroundFill(wrapObj, index);
     let result = `<div class='slide-background-${index}' style='width:${slideSize.width}px; height:${slideSize.height}px;${bgColor}'>`;
     if (nodesSldLayout !== undefined) {
         for (const nodeKey in nodesSldLayout) {
@@ -16436,6 +16454,14 @@ function normalizeShapeType(t) {
         return 'rect';
     return PRESET_GEOMETRIES.has(t) ? t : 'rect';
 }
+function cNvPrAttrs(el, id, name) {
+    return {
+        id,
+        name,
+        descr: el.descr || null,
+        hidden: el.hidden ? 1 : null
+    };
+}
 function createElementContext(options = {}) {
     return {
         rels: [],
@@ -16875,7 +16901,7 @@ async function buildTextElement(ctx, el) {
         spPrChildren.push(lineNode);
     if (effectNode)
         spPrChildren.push(effectNode);
-    return xmlNode('p:sp', null, xmlNode('p:nvSpPr', null, xmlNode('p:cNvPr', { id, name: el.name || `TextBox ${id - 1}`, descr: el.descr || null }), xmlNode('p:cNvSpPr', isTxBox ? { txBox: 1 } : null), xmlNode('p:nvPr')), xmlNode('p:spPr', null, ...spPrChildren), xmlNode('p:txBody', null, xmlNode('a:bodyPr', bodyPrAttrs, ...bodyPrChildren), xmlNode('a:lstStyle'), ...normalizeParagraphs(el).map((p) => buildParagraph(ctx, p, defaults))));
+    return xmlNode('p:sp', null, xmlNode('p:nvSpPr', null, xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `TextBox ${id - 1}`)), xmlNode('p:cNvSpPr', isTxBox ? { txBox: 1 } : null), xmlNode('p:nvPr')), xmlNode('p:spPr', null, ...spPrChildren), xmlNode('p:txBody', null, xmlNode('a:bodyPr', bodyPrAttrs, ...bodyPrChildren), xmlNode('a:lstStyle'), ...normalizeParagraphs(el).map((p) => buildParagraph(ctx, p, defaults))));
 }
 function colorNode(color) {
     if (typeof color === 'string' && color.startsWith('scheme:')) {
@@ -17145,7 +17171,7 @@ async function buildShapeAppearance(ctx, el) {
 async function buildShapeElement(ctx, el) {
     const id = assignId(ctx, el);
     const { fillNode, lineNode, effectNode } = await buildShapeAppearance(ctx, el);
-    return xmlNode('p:sp', null, xmlNode('p:nvSpPr', null, xmlNode('p:cNvPr', { id, name: el.name || `Shape ${id - 1}`, descr: el.descr || null }), xmlNode('p:cNvSpPr'), xmlNode('p:nvPr')), xmlNode('p:spPr', null, buildXfrm(el), el.custGeom
+    return xmlNode('p:sp', null, xmlNode('p:nvSpPr', null, xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Shape ${id - 1}`)), xmlNode('p:cNvSpPr'), xmlNode('p:nvPr')), xmlNode('p:spPr', null, buildXfrm(el), el.custGeom
         ? buildCustomGeometry(el.custGeom)
         : xmlNode('a:prstGeom', { prst: normalizeShapeType(el.shapeType) }, el.adjust && Object.keys(el.adjust).length
             ? xmlNode('a:avLst', null, ...Object.entries(el.adjust).map(([name, val]) => xmlNode('a:gd', { name, fmla: `val ${val}` })))
@@ -17207,7 +17233,7 @@ async function buildImageElement(ctx, el) {
         if (srect.l || srect.r || srect.t || srect.b)
             srcRectNode = xmlNode('a:srcRect', srect);
     }
-    return xmlNode('p:pic', null, xmlNode('p:nvPicPr', null, xmlNode('p:cNvPr', { id, name: el.name || `Image ${id - 1}`, descr: el.descr || null }, cNvPrChildren), xmlNode('p:cNvPicPr', null, xmlNode('a:picLocks', { noChangeAspect: 1 })), xmlNode('p:nvPr')), xmlNode('p:blipFill', null, xmlNode('a:blip', { 'r:embed': embedRelId }, ...blipChildren), ...(srcRectNode ? [srcRectNode] : []), xmlNode('a:stretch', null, xmlNode('a:fillRect'))), xmlNode('p:spPr', null, buildXfrm(el), xmlNode('a:prstGeom', { prst: 'rect' }, xmlNode('a:avLst')), ...rawShapeFxNodes(el)));
+    return xmlNode('p:pic', null, xmlNode('p:nvPicPr', null, xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Image ${id - 1}`), cNvPrChildren), xmlNode('p:cNvPicPr', null, xmlNode('a:picLocks', { noChangeAspect: 1 })), xmlNode('p:nvPr')), xmlNode('p:blipFill', null, xmlNode('a:blip', { 'r:embed': embedRelId }, ...blipChildren), ...(srcRectNode ? [srcRectNode] : []), xmlNode('a:stretch', null, xmlNode('a:fillRect'))), xmlNode('p:spPr', null, buildXfrm(el), xmlNode('a:prstGeom', { prst: 'rect' }, xmlNode('a:avLst')), ...rawShapeFxNodes(el)));
 }
 function buildChartElement(ctx, el) {
     const id = assignId(ctx, el);
@@ -17217,7 +17243,7 @@ function buildChartElement(ctx, el) {
     const relId = addRelationship(ctx, REL_TYPES.chart, `../charts/${chartName}`);
     const { xml, workbook } = buildChartXml(el);
     ctx.charts.push({ name: chartName, xml, workbook });
-    return xmlNode('p:graphicFrame', null, xmlNode('p:nvGraphicFramePr', null, xmlNode('p:cNvPr', { id, name: el.name || `Chart ${chartNum}`, descr: el.descr || null }), xmlNode('p:cNvGraphicFramePr'), xmlNode('p:nvPr')), buildXfrm(el, 'p:xfrm'), xmlNode('a:graphic', null, xmlNode('a:graphicData', { uri: NS.c }, xmlNode('c:chart', { 'xmlns:c': NS.c, 'xmlns:r': NS.r, 'r:id': relId }))));
+    return xmlNode('p:graphicFrame', null, xmlNode('p:nvGraphicFramePr', null, xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Chart ${chartNum}`)), xmlNode('p:cNvGraphicFramePr'), xmlNode('p:nvPr')), buildXfrm(el, 'p:xfrm'), xmlNode('a:graphic', null, xmlNode('a:graphicData', { uri: NS.c }, xmlNode('c:chart', { 'xmlns:c': NS.c, 'xmlns:r': NS.r, 'r:id': relId }))));
 }
 async function buildGaugeElement(ctx, el) {
     const w = el.width ?? 200;
@@ -17743,7 +17769,7 @@ function buildTableElement(ctx, el) {
             merged.borders = { ...(merged.borders || {}), diagonal: el.tableDiagonal };
         return buildTableCell(ctx, merged, { border: el.border, borders: el.borders });
     })));
-    return xmlNode('p:graphicFrame', null, xmlNode('p:nvGraphicFramePr', null, xmlNode('p:cNvPr', { id, name: el.name || `Table ${id - 1}`, descr: el.descr || null }), xmlNode('p:cNvGraphicFramePr', null, xmlNode('a:graphicFrameLocks', { noGrp: 1 })), xmlNode('p:nvPr')), xmlNode('p:xfrm', null, xmlNode('a:off', { x: pxToEmu(el.x || 0), y: pxToEmu(el.y || 0) }), xmlNode('a:ext', { cx: pxToEmu(width), cy: pxToEmu(height) })), xmlNode('a:graphic', null, xmlNode('a:graphicData', { uri: NS.table }, xmlNode('a:tbl', null, xmlNode('a:tblPr', { firstRow: 1, bandRow: 1 }, xmlNode('a:tableStyleId', null, tableStyleId)), xmlNode('a:tblGrid', null, ...gridCols), ...trNodes))));
+    return xmlNode('p:graphicFrame', null, xmlNode('p:nvGraphicFramePr', null, xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Table ${id - 1}`)), xmlNode('p:cNvGraphicFramePr', null, xmlNode('a:graphicFrameLocks', { noGrp: 1 })), xmlNode('p:nvPr')), xmlNode('p:xfrm', null, xmlNode('a:off', { x: pxToEmu(el.x || 0), y: pxToEmu(el.y || 0) }), xmlNode('a:ext', { cx: pxToEmu(width), cy: pxToEmu(height) })), xmlNode('a:graphic', null, xmlNode('a:graphicData', { uri: NS.table }, xmlNode('a:tbl', null, xmlNode('a:tblPr', { firstRow: 1, bandRow: 1 }, xmlNode('a:tableStyleId', null, tableStyleId)), xmlNode('a:tblGrid', null, ...gridCols), ...trNodes))));
 }
 function toArray(v) {
     if (v === undefined || v === null)
@@ -17833,7 +17859,7 @@ async function buildGroupElement(ctx, el) {
     const w = pxToEmu(el.width || 0);
     const h = pxToEmu(el.height || 0);
     const grpFillNode = await buildFillNode(ctx, el.fill);
-    return xmlNode('p:grpSp', null, xmlNode('p:nvGrpSpPr', null, xmlNode('p:cNvPr', { id, name: el.name || `Group ${id - 1}`, descr: el.descr || null }), xmlNode('p:cNvGrpSpPr'), xmlNode('p:nvPr')), xmlNode('p:grpSpPr', null, xmlNode('a:xfrm', {
+    return xmlNode('p:grpSp', null, xmlNode('p:nvGrpSpPr', null, xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Group ${id - 1}`)), xmlNode('p:cNvGrpSpPr'), xmlNode('p:nvPr')), xmlNode('p:grpSpPr', null, xmlNode('a:xfrm', {
         rot: el.rotation ? Math.round(el.rotation * 60000) : undefined,
         flipH: el.flipH ? 1 : undefined,
         flipV: el.flipV ? 1 : undefined
@@ -17867,7 +17893,7 @@ async function buildMediaElement(ctx, el, kind) {
         ? xmlNode('a:videoFile', { 'r:link': embedRelId })
         : xmlNode('a:audioFile', { 'r:link': embedRelId });
     return xmlNode('p:pic', null, xmlNode('p:nvPicPr', null, xmlNode('p:cNvPr', {
-        id, name: el.name || `${kind} ${id}`, descr: el.descr || null,
+        ...cNvPrAttrs(el, id, el.name || `${kind} ${id}`),
         jdocLoop: el.loop ? '1' : null,
         jdocAutoplay: el.autoplay ? '1' : null,
         jdocCrossSlide: el.crossSlide ? '1' : null,
@@ -18229,7 +18255,7 @@ async function buildDiagramElement(ctx, el) {
     addRelationship(ctx, REL_TYPES.diagramDrawing, `../diagrams/drawing${n}.xml`);
     ctx.diagrams.push({ index: n, dataXml, layoutXml, colorsXml, quickStyleXml, drawingXml });
     const id = assignId(ctx, el);
-    return xmlNode('p:graphicFrame', null, xmlNode('p:nvGraphicFramePr', null, xmlNode('p:cNvPr', { id, name: el.name || `Diagram ${id}`, descr: el.descr || null }), xmlNode('p:cNvGraphicFramePr'), xmlNode('p:nvPr')), xmlNode('p:xfrm', null, xmlNode('a:off', { x: pxToEmu(el.x || 0), y: pxToEmu(el.y || 0) }), xmlNode('a:ext', { cx: pxToEmu(el.width || 400), cy: pxToEmu(el.height || 300) })), xmlNode('a:graphic', null, xmlNode('a:graphicData', { uri: DGML_NS }, xmlNode('dgm:relIds', {
+    return xmlNode('p:graphicFrame', null, xmlNode('p:nvGraphicFramePr', null, xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Diagram ${id}`)), xmlNode('p:cNvGraphicFramePr'), xmlNode('p:nvPr')), xmlNode('p:xfrm', null, xmlNode('a:off', { x: pxToEmu(el.x || 0), y: pxToEmu(el.y || 0) }), xmlNode('a:ext', { cx: pxToEmu(el.width || 400), cy: pxToEmu(el.height || 300) })), xmlNode('a:graphic', null, xmlNode('a:graphicData', { uri: DGML_NS }, xmlNode('dgm:relIds', {
         'xmlns:dgm': DGML_NS,
         'xmlns:r': NS.r,
         'r:cs': colorsRelId,
@@ -18270,7 +18296,7 @@ function buildConnectorElement(ctx, el) {
         cxnChildren.push(stCxn);
     if (endCxn)
         cxnChildren.push(endCxn);
-    return xmlNode('p:cxnSp', null, xmlNode('p:nvCxnSpPr', null, xmlNode('p:cNvPr', { id, name: el.name || `Connector ${id - 1}`, descr: el.descr || null }), xmlNode('p:cNvCxnSpPr', null, ...cxnChildren), xmlNode('p:nvPr')), xmlNode('p:spPr', null, buildXfrm(el), xmlNode('a:prstGeom', { prst: normalizeShapeType(el.shapeType || 'straightConnector1') }, el.adjust && Object.keys(el.adjust).length
+    return xmlNode('p:cxnSp', null, xmlNode('p:nvCxnSpPr', null, xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Connector ${id - 1}`)), xmlNode('p:cNvCxnSpPr', null, ...cxnChildren), xmlNode('p:nvPr')), xmlNode('p:spPr', null, buildXfrm(el), xmlNode('a:prstGeom', { prst: normalizeShapeType(el.shapeType || 'straightConnector1') }, el.adjust && Object.keys(el.adjust).length
         ? xmlNode('a:avLst', null, ...Object.entries(el.adjust).map(([name, val]) => xmlNode('a:gd', { name, fmla: `val ${val}` })))
         : xmlNode('a:avLst')), lnNode, ...(effectNode ? [effectNode] : []), ...build3DNodes(el.threeD), ...rawShapeFxNodes(el)));
 }
@@ -18307,7 +18333,7 @@ async function buildOleElement(ctx, el) {
         picChildren.push(xmlNode('p:blipFill', null, xmlNode('a:blip', { 'r:embed': posterRelId }), xmlNode('a:stretch', null, xmlNode('a:fillRect'))));
     }
     picChildren.push(xmlNode('p:spPr', null, xmlNode('a:xfrm', null, xmlNode('a:off', { x: 0, y: 0 }), xmlNode('a:ext', { cx, cy })), xmlNode('a:prstGeom', { prst: 'rect' }, xmlNode('a:avLst'))));
-    return xmlNode('p:graphicFrame', null, xmlNode('p:nvGraphicFramePr', null, xmlNode('p:cNvPr', { id, name: el.name || `Object ${id - 1}`, descr: el.descr || null }), xmlNode('p:cNvGraphicFramePr', null, xmlNode('a:graphicFrameLocks', { noGrp: 1 })), xmlNode('p:nvPr')), xmlNode('p:xfrm', null, xmlNode('a:off', { x: pxToEmu(el.x || 0), y: pxToEmu(el.y || 0) }), xmlNode('a:ext', { cx, cy })), xmlNode('a:graphic', null, xmlNode('a:graphicData', { uri: 'http://schemas.openxmlformats.org/presentationml/2006/ole' }, xmlNode('p:oleObj', {
+    return xmlNode('p:graphicFrame', null, xmlNode('p:nvGraphicFramePr', null, xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Object ${id - 1}`)), xmlNode('p:cNvGraphicFramePr', null, xmlNode('a:graphicFrameLocks', { noGrp: 1 })), xmlNode('p:nvPr')), xmlNode('p:xfrm', null, xmlNode('a:off', { x: pxToEmu(el.x || 0), y: pxToEmu(el.y || 0) }), xmlNode('a:ext', { cx, cy })), xmlNode('a:graphic', null, xmlNode('a:graphicData', { uri: 'http://schemas.openxmlformats.org/presentationml/2006/ole' }, xmlNode('p:oleObj', {
         progId: el.progId || 'Package',
         'r:id': oleRelId,
         showAsIcon: el.showAsIcon ? 1 : 0
@@ -18321,7 +18347,7 @@ function buildMathElement(ctx, el) {
         'xmlns:a14': NS.a14,
         'xmlns:m': NS.m
     }, xmlNode('mc:Choice', { Requires: 'a14' }, xmlNode('a14:m', null, el.omml ? rawXml(el.omml) : null)), xmlNode('mc:Fallback', null, xmlNode('a:t', null, text)));
-    return xmlNode('p:sp', null, xmlNode('p:nvSpPr', null, xmlNode('p:cNvPr', { id, name: el.name || `Math ${id - 1}`, descr: el.descr || null }), xmlNode('p:cNvSpPr', { txBox: 1 }), xmlNode('p:nvPr')), xmlNode('p:spPr', null, buildXfrm(el), xmlNode('a:prstGeom', { prst: 'rect' }, xmlNode('a:avLst'))), xmlNode('p:txBody', null, xmlNode('a:bodyPr', { wrap: 'square', rtlCol: 0 }), xmlNode('a:lstStyle'), xmlNode('a:p', null, el.omml ? altContent : xmlNode('a:r', null, xmlNode('a:rPr', { lang: 'zh-CN', dirty: 0 }), xmlNode('a:t', null, text)))));
+    return xmlNode('p:sp', null, xmlNode('p:nvSpPr', null, xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Math ${id - 1}`)), xmlNode('p:cNvSpPr', { txBox: 1 }), xmlNode('p:nvPr')), xmlNode('p:spPr', null, buildXfrm(el), xmlNode('a:prstGeom', { prst: 'rect' }, xmlNode('a:avLst'))), xmlNode('p:txBody', null, xmlNode('a:bodyPr', { wrap: 'square', rtlCol: 0 }), xmlNode('a:lstStyle'), xmlNode('a:p', null, el.omml ? altContent : xmlNode('a:r', null, xmlNode('a:rPr', { lang: 'zh-CN', dirty: 0 }), xmlNode('a:t', null, text)))));
 }
 async function buildElement(ctx, el) {
     if (!el || typeof el !== 'object')
@@ -19712,6 +19738,10 @@ function readRunStyle(rPr, themeMap = {}, resolveHref) {
         || spColor(rPr['a:solidFill'], themeMap);
     if (color)
         style.color = color;
+    const schemeNode = rPr['a:schemeClr'] || (rPr['a:solidFill'] && rPr['a:solidFill']['a:schemeClr']);
+    if (schemeNode && schemeNode.attrs && schemeNode.attrs.val) {
+        style.__schemeColor = String(schemeNode.attrs.val);
+    }
     const latin = rPr['a:latin'];
     if (latin && latin.attrs && latin.attrs.typeface)
         style.fontFace = String(latin.attrs.typeface);
@@ -20526,6 +20556,25 @@ function getShapeId(key, node) {
     const nv = node && nvKey[key] && node[nvKey[key]];
     const cNvPr = nv && nv['p:cNvPr'];
     return cNvPr && cNvPr.attrs && cNvPr.attrs.id != null ? String(cNvPr.attrs.id) : undefined;
+}
+const NV_CONTAINER_KEYS = ['p:nvSpPr', 'p:nvPicPr', 'p:nvCxnSpPr', 'p:nvGraphicFramePr', 'p:nvGrpSpPr'];
+function isHiddenNode(node) {
+    if (!node || typeof node !== 'object')
+        return false;
+    for (const nvKey of NV_CONTAINER_KEYS) {
+        const nv = node[nvKey];
+        if (!nv)
+            continue;
+        const cNvPr = nv['p:cNvPr'];
+        const one = Array.isArray(cNvPr) ? cNvPr[0] : cNvPr;
+        const raw = one && one.attrs && one.attrs.hidden;
+        if (raw == null)
+            continue;
+        const v = String(raw).toLowerCase();
+        if (v === '1' || v === 'true' || v === 'on')
+            return true;
+    }
+    return false;
 }
 function ooxmlTokenToEditorType(token, cls) {
     if (cls === 'exit') {
@@ -21480,6 +21529,8 @@ async function extractSlideToStandard(slideData, zip, options = {}) {
                     const shapeSpid = getShapeId(key, node);
                     if (shapeSpid)
                         el.spid = shapeSpid;
+                    if (isHiddenNode(node))
+                        el.hidden = true;
                     if (allDeps || !SEMANTIC_TYPES.has(el.type)) {
                         await attachRawDeps(el, node, nodeResObj, zip);
                     }
@@ -21555,6 +21606,8 @@ async function extractSlideToStandard(slideData, zip, options = {}) {
                 const groupSpid = getShapeId('p:grpSp', node);
                 if (groupSpid)
                     g.spid = groupSpid;
+                if (isHiddenNode(node))
+                    g.hidden = true;
                 if (gxfAttrs && gxfAttrs.rot != null && Number(gxfAttrs.rot) !== 0) {
                     g.rotation = Number(gxfAttrs.rot) / 60000;
                 }
@@ -22022,6 +22075,8 @@ async function nodeToElement(key, node, resObj, zip, themeMap = {}, themeContent
                 textEl.fontSize = firstRun.fontSize;
             if (firstRun.color !== undefined)
                 textEl.color = firstRun.color;
+            if (firstRun.__schemeColor)
+                textEl.__schemeColor = firstRun.__schemeColor;
             if (firstRun.bold !== undefined)
                 textEl.bold = firstRun.bold;
             if (firstRun.italic !== undefined)
@@ -22342,7 +22397,7 @@ function resolveSchemeRefs(value, themeMap) {
     if (!value || typeof value !== 'object')
         return;
     for (const [k, v] of Object.entries(value)) {
-        if (k === '__raw')
+        if (k === '__raw' || k === '__schemeColor')
             continue;
         if (typeof v === 'string' && v.startsWith('scheme:')) {
             const hex = themeMap[v.slice(7).toLowerCase()];
@@ -23771,7 +23826,7 @@ async function extractTheme(zip) {
     }
 }
 
-var baseLayoutCss = ".slide {\r\n\twidth: 100%;\r\n\t/*max-width: 920px;*/\r\n\theight: 690px;\r\n\tposition: relative;\r\n\t/* background-color: #EFEFEF; */\r\n\ttext-align: center;\r\n\tborder-radius: 10px;\r\n\t/* box-shadow: 1px 1px 3px #AAA; */\r\n\toverflow: hidden;\r\n\t/*transform: scale(0.85);*/\r\n}\r\n\r\n.slide div.block {\r\n\tposition: absolute;\r\n\ttop: 0px;\r\n\tleft: 0px;\r\n\twidth: 100%;\r\n}\r\n\r\n.slide div.content {\r\n\tdisplay: flex;\r\n\tflex-direction: column;\r\n\t/*\r\n\tjustify-content: center;\r\n\talign-items: flex-end;\r\n\t*/\r\n}\r\n\r\n.slide div.v-up {\r\n\tjustify-content: flex-start;\r\n}\r\n.slide div.v-mid {\r\n\tjustify-content: center;\r\n}\r\n.slide div.v-down {\r\n\tjustify-content: flex-end;\r\n}\r\n\r\n.slide div.h-left {\r\n\talign-items: flex-start;\r\n\ttext-align: left;\r\n}\r\n.slide div.h-mid {\r\n\talign-items: center;\r\n\tjustify-content: center;\r\n\ttext-align: center;\r\n}\r\n.slide div.h-right {\r\n\talign-items: flex-end;\r\n\ttext-align: right;\r\n}\r\n\r\n.slide div.up-left {\r\n\tjustify-content: flex-start;\r\n\talign-items: flex-start;\r\n\ttext-align: left;\r\n}\r\n.slide div.up-center {\r\n\tjustify-content: flex-start;\r\n\talign-items: center;\r\n}\r\n.slide div.up-right {\r\n\tjustify-content: flex-start;\r\n\talign-items: flex-end;\r\n}\r\n.slide div.center-left {\r\n\tjustify-content: center;\r\n\talign-items: flex-start;\r\n\ttext-align: left;\r\n}\r\n.slide div.center-center {\r\n\tjustify-content: center;\r\n\talign-items: center;\r\n}\r\n.slide div.center-right {\r\n\tjustify-content: center;\r\n\talign-items: flex-end;\r\n}\r\n.slide div.down-left {\r\n\tjustify-content: flex-end;\r\n\talign-items: flex-start;\r\n\ttext-align: left;\r\n}\r\n.slide div.down-center {\r\n\tjustify-content: flex-end;\r\n\talign-items: center;\r\n}\r\n.slide div.down-right {\r\n\tjustify-content: flex-end;\r\n\talign-items: flex-end;\r\n}\r\n\r\n\r\n.slide li.slide {\r\n\tmargin: 10px 0px;\r\n\tfont-size: 18px;\r\n}\r\n\r\n.slide table {\r\n\tposition: absolute;\r\n}\r\n\r\n.slide svg.drawing {\r\n\tposition: absolute;\r\n\toverflow: visible;\r\n}\r\n\r\n/* 修复特定的background-color: inherit问题，只针对有问题的元素 */\r\n.slide div[style*=\"background-color: inherit\"] {\r\n\tbackground-color: transparent !important;\r\n}\r\n\r\n/* 针对包含无效边框样式的问题元素 */\r\n.slide div[style*=\"pxsolidhidden\"] {\r\n\tborder: none !important;\r\n}\r\n\r\n/* 处理文本换行符 */\r\n.slide .line-break-br {\r\n\tdisplay: inline;\r\n}\r\n.slide .line-break-br::before {\r\n\tcontent: \"\\A\";\r\n\twhite-space: pre;\r\n}\r\n\r\n/*\r\n#pptx-thumb {\r\n\tmin-width: 240px;\r\n\theight: 180px;\r\n}\r\n*/";
+var baseLayoutCss = ".slide {\n\twidth: 100%;\n\t/*max-width: 920px;*/\n\theight: 690px;\n\tposition: relative;\n\t/* background-color: #EFEFEF; */\n\ttext-align: center;\n\tborder-radius: 10px;\n\t/* box-shadow: 1px 1px 3px #AAA; */\n\toverflow: hidden;\n\t/*transform: scale(0.85);*/\n}\n\n.slide div.block {\n\tposition: absolute;\n\ttop: 0px;\n\tleft: 0px;\n\twidth: 100%;\n}\n\n.slide div.content {\n\tdisplay: flex;\n\tflex-direction: column;\n\t/*\n\tjustify-content: center;\n\talign-items: flex-end;\n\t*/\n}\n\n.slide div.v-up {\n\tjustify-content: flex-start;\n}\n.slide div.v-mid {\n\tjustify-content: center;\n}\n.slide div.v-down {\n\tjustify-content: flex-end;\n}\n\n.slide div.h-left {\n\talign-items: flex-start;\n\ttext-align: left;\n}\n.slide div.h-mid {\n\talign-items: center;\n\tjustify-content: center;\n\ttext-align: center;\n}\n.slide div.h-right {\n\talign-items: flex-end;\n\ttext-align: right;\n}\n\n.slide div.up-left {\n\tjustify-content: flex-start;\n\talign-items: flex-start;\n\ttext-align: left;\n}\n.slide div.up-center {\n\tjustify-content: flex-start;\n\talign-items: center;\n}\n.slide div.up-right {\n\tjustify-content: flex-start;\n\talign-items: flex-end;\n}\n.slide div.center-left {\n\tjustify-content: center;\n\talign-items: flex-start;\n\ttext-align: left;\n}\n.slide div.center-center {\n\tjustify-content: center;\n\talign-items: center;\n}\n.slide div.center-right {\n\tjustify-content: center;\n\talign-items: flex-end;\n}\n.slide div.down-left {\n\tjustify-content: flex-end;\n\talign-items: flex-start;\n\ttext-align: left;\n}\n.slide div.down-center {\n\tjustify-content: flex-end;\n\talign-items: center;\n}\n.slide div.down-right {\n\tjustify-content: flex-end;\n\talign-items: flex-end;\n}\n\n\n.slide li.slide {\n\tmargin: 10px 0px;\n\tfont-size: 18px;\n}\n\n.slide table {\n\tposition: absolute;\n}\n\n.slide svg.drawing {\n\tposition: absolute;\n\toverflow: visible;\n}\n\n/* 修复特定的background-color: inherit问题，只针对有问题的元素 */\n.slide div[style*=\"background-color: inherit\"] {\n\tbackground-color: transparent !important;\n}\n\n/* 针对包含无效边框样式的问题元素 */\n.slide div[style*=\"pxsolidhidden\"] {\n\tborder: none !important;\n}\n\n/* 处理文本换行符 */\n.slide .line-break-br {\n\tdisplay: inline;\n}\n.slide .line-break-br::before {\n\tcontent: \"\\A\";\n\twhite-space: pre;\n}\n\n/*\n#pptx-thumb {\n\tmin-width: 240px;\n\theight: 180px;\n}\n*/";
 
 const LAYOUT_TYPES = new Set([
     'list', 'process', 'hierarchy', 'cycle', 'pyramid', 'matrix', 'venn'
@@ -25142,8 +25197,13 @@ function cleanRuns(paragraph, el) {
         const run = { text: r.text == null ? '' : String(r.text) };
         if (r.fontSize != null && r.fontSize !== el.fontSize)
             run.fontSize = r.fontSize;
-        if (r.color && normalizeColor(r.color) && normalizeColor(r.color) !== normalizeColor(el.color))
-            run.color = normalizeColor(r.color);
+        const unchanged = r.colorScheme && r.colorOriginalHex
+            && normalizeColor(r.color) === r.colorOriginalHex;
+        const runCol = unchanged ? `scheme:${r.colorScheme}`
+            : (r.color && normalizeColor(r.color) && normalizeColor(r.color) !== normalizeColor(el.color)
+                ? normalizeColor(r.color) : undefined);
+        if (runCol)
+            run.color = runCol;
         if (r.bold && !el.bold)
             run.bold = true;
         if (r.italic && !el.italic)
@@ -25239,6 +25299,8 @@ function elementToPptx(el) {
         out.descr = el.descr;
     if (el.inherited)
         out.inherited = true;
+    if (el.hidden)
+        out.hidden = true;
     switch (el.type) {
         case 'text': {
             out.type = 'text';
@@ -25250,8 +25312,11 @@ function elementToPptx(el) {
                 out.align = el.align;
             if (ok('fontSize') && el.fontSize)
                 out.fontSize = el.fontSize;
-            if (el.color)
-                out.color = normalizeColor(el.color) || undefined;
+            if (ok('color') && el.color) {
+                const unchanged = el.colorScheme && el.colorOriginalHex
+                    && normalizeColor(el.color) === el.colorOriginalHex;
+                out.color = unchanged ? `scheme:${el.colorScheme}` : (normalizeColor(el.color) || undefined);
+            }
             if (el.bold)
                 out.bold = true;
             if (el.italic)
@@ -25543,7 +25608,7 @@ function elementToPptx(el) {
         case 'group': {
             out.type = 'group';
             out.childrenCoordinates = el.childrenCoordinates === 'relative' ? 'relative' : 'page';
-            out.children = (el.children || []).filter((c) => !c.hidden).map(elementToPptx);
+            out.children = (el.children || []).map(elementToPptx);
             return out;
         }
         case 'video':
@@ -25600,8 +25665,7 @@ function animSecondsToMs(v) {
     return typeof v === 'number' && v > 0 && v < 20 ? v * 1000 : v;
 }
 function slideToPptx(slide) {
-    const visibleEls = (slide.elements || []).filter((e) => !e.hidden);
-    const out = { elements: visibleEls.map(elementToPptx) };
+    const out = { elements: (slide.elements || []).map(elementToPptx) };
     if (slide.background)
         out.background = slide.background;
     if (slide.notes)
@@ -25687,6 +25751,8 @@ function docToPptx(doc) {
     };
     if (doc.customProps)
         out.customProps = doc.customProps;
+    if (Array.isArray(doc.fonts) && doc.fonts.length)
+        out.fonts = doc.fonts;
     if (doc.thumbnail)
         out.thumbnail = doc.thumbnail;
     if (Array.isArray(doc.sections) && doc.sections.length)
@@ -25705,27 +25771,38 @@ function docToPptx(doc) {
 function pptxRunsToRuns(runs, fallback) {
     if (!runs || !runs.length)
         return [{ text: '' }];
-    return runs.map((r) => ({
-        text: String(r.text == null ? '' : r.text),
-        fontSize: r.fontSize ?? fallback.fontSize,
-        color: colorFromPptx(r.color) || fallback.color,
-        bold: !!r.bold,
-        italic: !!r.italic,
-        underline: !!r.underline,
-        fontFace: r.fontFace || fallback.fontFace,
-        fontFaceEa: r.fontFaceEa || fallback.fontFaceEa,
-        outline: r.outline,
-        shadow: r.shadow,
-        href: r.href || undefined,
-        hrefTooltip: r.hrefTooltip || undefined,
-        baseline: r.baseline != null ? r.baseline : undefined,
-        spacing: r.spacing != null ? r.spacing : undefined,
-        strike: r.strike || undefined,
-        highlight: r.highlight || undefined,
-        emphasisMark: r.emphasisMark || undefined,
-        smallCaps: r.smallCaps || undefined,
-        break: !!r.break
-    }));
+    return runs.map((r) => {
+        const ownColor = r.color != null;
+        const col = ownColor ? (colorFromPptx(r.color) || fallback.color) : fallback.color;
+        const scheme = r.__schemeColor
+            || (typeof r.color === 'string' && r.color.startsWith('scheme:') ? r.color.slice(7) : undefined)
+            || (ownColor ? undefined : fallback.colorScheme);
+        return {
+            text: String(r.text == null ? '' : r.text),
+            fontSize: r.fontSize ?? fallback.fontSize,
+            color: col,
+            colorScheme: scheme,
+            colorOriginalHex: scheme
+                ? (ownColor ? (normalizeColor(col) || undefined) : fallback.colorOriginalHex)
+                : undefined,
+            bold: !!r.bold,
+            italic: !!r.italic,
+            underline: !!r.underline,
+            fontFace: r.fontFace || fallback.fontFace,
+            fontFaceEa: r.fontFaceEa || fallback.fontFaceEa,
+            outline: r.outline,
+            shadow: r.shadow,
+            href: r.href || undefined,
+            hrefTooltip: r.hrefTooltip || undefined,
+            baseline: r.baseline != null ? r.baseline : undefined,
+            spacing: r.spacing != null ? r.spacing : undefined,
+            strike: r.strike || undefined,
+            highlight: r.highlight || undefined,
+            emphasisMark: r.emphasisMark || undefined,
+            smallCaps: r.smallCaps || undefined,
+            break: !!r.break
+        };
+    });
 }
 function resolveSchemeColor(c) {
     if (typeof c !== 'string' || !c.startsWith('scheme:'))
@@ -25847,6 +25924,8 @@ function elementFromPptx(pe) {
         el.inherited = true;
         el.locked = true;
     }
+    if (pe.hidden)
+        el.hidden = true;
     const isConnector = pe.type === 'connector';
     if (isConnector) {
         pe = { ...pe, type: 'shape', shapeType: pe.shapeType || 'straightConnector1', fill: 'none' };
@@ -25856,6 +25935,9 @@ function elementFromPptx(pe) {
             el.type = 'text';
             el.fontSize = pe.fontSize ?? 18;
             el.color = pe.color != null ? colorFromPptx(pe.color) : undefined;
+            el.colorScheme = pe.__schemeColor
+                || (typeof pe.color === 'string' && pe.color.startsWith('scheme:') ? pe.color.slice(7) : undefined);
+            el.colorOriginalHex = el.colorScheme ? (normalizeColor(el.color) || undefined) : undefined;
             el.bold = !!pe.bold;
             el.italic = !!pe.italic;
             el.underline = !!pe.underline;
@@ -25909,6 +25991,7 @@ function elementFromPptx(pe) {
             el.propsSet = {
                 fontSize: pe.fontSize != null,
                 fontFace: !!pe.fontFace,
+                color: pe.color != null,
                 align: !!pe.align,
                 valign: !!pe.valign,
                 lineSpacing: pe.lineSpacing != null && pe.lineSpacing !== ''
@@ -25916,7 +25999,11 @@ function elementFromPptx(pe) {
             const eb = pe.bullet;
             el.bullet = eb ? ((eb === 'number' || (eb.type === 'number')) ? 'number' : true) : false;
             el.indent = pe.indentLeft ? ptToPx(pe.indentLeft) : 0;
-            const fallback = { fontSize: el.fontSize, color: el.color, fontFace: el.fontFace, fontFaceEa: el.fontFaceEa };
+            const fallback = {
+                fontSize: el.fontSize, color: el.color,
+                colorScheme: el.colorScheme, colorOriginalHex: el.colorOriginalHex,
+                fontFace: el.fontFace, fontFaceEa: el.fontFaceEa
+            };
             if (pe.paragraphs && pe.paragraphs.length) {
                 el.paragraphs = pe.paragraphs.map((p) => {
                     const pb = p.bullet;
@@ -26231,6 +26318,8 @@ function docFromPptx(pptxDoc, opts = {}) {
         doc.metadata = pptxDoc.metadata;
     if (pptxDoc.customProps)
         doc.customProps = pptxDoc.customProps;
+    if (Array.isArray(pptxDoc.fonts) && pptxDoc.fonts.length)
+        doc.fonts = pptxDoc.fonts;
     if (pptxDoc.thumbnail)
         doc.thumbnail = pptxDoc.thumbnail;
     if (Array.isArray(pptxDoc.sections))
@@ -26332,6 +26421,7 @@ function docFromPptx(pptxDoc, opts = {}) {
                     duration: animSecondsToMs(a.duration ?? 0.5),
                     presetClass: a.presetClass,
                     presetId: a.presetId,
+                    presetSubtype: a.presetSubtype,
                     direction: a.direction,
                     trigger: trig || 'afterPrev',
                     delay: a.delay != null ? animSecondsToMs(a.delay) : undefined,
@@ -28823,10 +28913,24 @@ function extractSlideTransition(slideContent) {
         const speedMap = { "1": 500, "2": 1000, "3": 2000 };
         duration = speedMap[transition.attrs["spd"]] || 1000;
     }
-    return {
+    const out = {
         type: transitionType,
         duration: duration
     };
+    const ta = transition.attrs;
+    if (ta) {
+        if (ta.advTm != null)
+            out.advanceAfterTime = Math.round(Number(ta.advTm) || 0);
+        const clickAttr = ta.advClick ?? ta.advanceOnClick;
+        if (clickAttr === '0' || clickAttr === 0 || clickAttr === 'false' || clickAttr === false) {
+            out.advanceOnClick = false;
+        }
+    }
+    const typeNode = transition[`p:${transitionType}`];
+    const dir = (typeNode && typeNode.attrs && typeNode.attrs.dir) ?? ta?.dir;
+    if (dir != null)
+        out.direction = String(dir);
+    return out;
 }
 function extractSlideTiming(slideContent) {
     const parsed = parseTiming(slideContent);
