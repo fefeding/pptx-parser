@@ -77,6 +77,8 @@ jobs:
 
       - name: Type check extension
         run: npm run type-check
+      - name: Unit test webview logic
+        run: npm run test
       - name: Check localization
         run: node scripts/check-l10n.mjs
       - name: Verify contribution points

@@ -1,9 +1,12 @@
-import { defineConfig } from 'vitest/config';
+import { defineConfig, configDefaults } from 'vitest/config';
 
 export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    // 插件有自己的 vitest.config.ts + `npm run verify`，其 host 侧模块依赖 tsconfig paths
+    // 才能解析 @fefeding/ppt-parser；根测试不应收集 vscode/test（与 coverage.exclude 口径一致）。
+    exclude: [...configDefaults.exclude, 'vscode/**'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

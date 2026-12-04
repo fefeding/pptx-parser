@@ -10,6 +10,8 @@
   "extension.chooseFolder": "Choose Folder",
   "extension.pickConvert": "Open a PPTX file or select one in the Explorer to convert it.",
   "extension.unsupported": "Document conversion currently supports .pptx files only.",
+  "extension.pickInspect": "Open a PPTX file or select one in the Explorer to inspect it.",
+  "extension.inspectUnsupported": "Only .pptx files can be inspected.",
   "extension.convertTitle": "PPTX: Convert Document Format",
   "extension.convertTo": "Convert \"{0}\" to which format?",
   "extension.converting": "Converting document…",
@@ -26,5 +28,6 @@
   "extension.reloadChanged": "Reload \"{0}\"? The file changed on disk.",
   "extension.reload": "Reload",
   "extension.keepCurrent": "Keep current",
-  "extension.fileDeleted": "\"{0}\" was deleted from disk. Save As to keep your changes."
+  "extension.fileDeleted": "\"{0}\" was deleted from disk. Save As to keep your changes.",
+  "extension.inspectFailed": "Failed to inspect PPTX: {0}"
 }

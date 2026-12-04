@@ -691,7 +691,14 @@ function cleanRuns(paragraph: any, el: any) {
     const runs = (paragraph.runs || []).map((r: any) => {
         const run: any = { text: r.text == null ? '' : String(r.text) };
         if (r.fontSize != null && r.fontSize !== el.fontSize) run.fontSize = r.fontSize;
-        if (r.color && normalizeColor(r.color) && normalizeColor(r.color) !== normalizeColor(el.color)) run.color = normalizeColor(r.color);
+        // scheme 色回流：当前色仍等于导入时的颜色 → 还原 scheme:<name>；
+        // 用户改过色（当前色 != 原色）或改成了别的绝对色 → 按原逻辑写绝对色。
+        const unchanged = r.colorScheme && r.colorOriginalHex
+            && normalizeColor(r.color) === r.colorOriginalHex;
+        const runCol = unchanged ? `scheme:${r.colorScheme}`
+            : (r.color && normalizeColor(r.color) && normalizeColor(r.color) !== normalizeColor(el.color)
+                ? normalizeColor(r.color) : undefined);
+        if (runCol) run.color = runCol;
         if (r.bold && !el.bold) run.bold = true;
         if (r.italic && !el.italic) run.italic = true;
         if (r.underline && !el.underline) run.underline = true;
@@ -770,6 +777,8 @@ export function elementToPptx(el: any): any {
     // 版式/母版装饰形状必须原样带回 inherited：jsonToPptx 靠该标记跳过它们，
     // 否则会被写进 slide 的 spTree，与版式装饰重复渲染（导出后同一图形出现两次）。
     if (el.inherited) out.inherited = true;
+    // 元素级隐藏：保留在 PPTX 包内但放映不显示（对应 p:cNvPr@hidden="1"）
+    if (el.hidden) out.hidden = true;
 
     switch (el.type) {
         case 'text': {
@@ -781,7 +790,11 @@ export function elementToPptx(el: any): any {
             if (ok('valign') && el.valign) out.valign = el.valign;
             if (ok('align') && el.align) out.align = el.align;
             if (ok('fontSize') && el.fontSize) out.fontSize = el.fontSize;
-            if (el.color) out.color = normalizeColor(el.color) || undefined;
+            if (ok('color') && el.color) {
+                const unchanged = el.colorScheme && el.colorOriginalHex
+                    && normalizeColor(el.color) === el.colorOriginalHex;
+                out.color = unchanged ? `scheme:${el.colorScheme}` : (normalizeColor(el.color) || undefined);
+            }
             if (el.bold) out.bold = true;
             if (el.italic) out.italic = true;
             if (el.underline) out.underline = true;
@@ -1021,7 +1034,8 @@ export function elementToPptx(el: any): any {
             out.type = 'group';
             // 导入的组合子元素为相对坐标，保持 'relative'；编辑器创建的组合为页面绝对坐标 'page'
             out.childrenCoordinates = el.childrenCoordinates === 'relative' ? 'relative' : 'page';
-            out.children = (el.children || []).filter((c: any) => !c.hidden).map(elementToPptx);
+            // 与 slideToPptx 一致：隐藏子元素保留并回写 p:cNvPr@hidden，不能过滤删除
+            out.children = (el.children || []).map(elementToPptx);
             return out;
         }
         case 'video':
@@ -1072,8 +1086,9 @@ function animSecondsToMs(v: any): any {
 }
 
 export function slideToPptx(slide: any): any {
-    const visibleEls = (slide.elements || []).filter((e: any) => !e.hidden);
-    const out: any = { elements: visibleEls.map(elementToPptx) };
+    // 元素级 hidden 必须保留并回写 p:cNvPr@hidden，不能过滤掉——
+    // 过滤等于把元素从包里删除，重新打开后无法恢复（且动画/组合引用会悬空）。
+    const out: any = { elements: (slide.elements || []).map(elementToPptx) };
     if (slide.background) out.background = slide.background;
     if (slide.notes) out.notes = slide.notes;
     if (slide.hidden) out.hidden = true;
@@ -1156,6 +1171,9 @@ export function docToPptx(doc: any): any {
     };
     // 自定义属性透传
     if (doc.customProps) out.customProps = doc.customProps;
+    // 嵌入字体透传（ppt/fonts/fontN.fntdata + fontTable.xml）：解析端已解混淆放到 doc.fonts，
+    // 编辑链路若不回传，打开→编辑→保存会静默丢掉所有嵌入字体部件
+    if (Array.isArray(doc.fonts) && doc.fonts.length) out.fonts = doc.fonts;
     // 缩略图透传
     if (doc.thumbnail) out.thumbnail = doc.thumbnail;
     // 分节透传（生成端按 p14:sectionLst 写回）
@@ -1173,10 +1191,24 @@ export function docToPptx(doc: any): any {
 /* ======================= PptxDocument → 内部模型 ======================= */
 function pptxRunsToRuns(runs: any, fallback: any) {
     if (!runs || !runs.length) return [{ text: '' }];
-    return runs.map((r: any) => ({
+    return runs.map((r: any) => {
+        const ownColor = r.color != null;
+        const col = ownColor ? (colorFromPptx(r.color) || fallback.color) : fallback.color;
+        // 主题色引用来自解析端的 __schemeColor（spColor 已把 schemeClr 解析成 hex，
+        // 原始色槽名只能靠旁路字段保留）。只存色槽名，导出时拼回 'scheme:<name>'。
+        const scheme = r.__schemeColor
+            || (typeof r.color === 'string' && r.color.startsWith('scheme:') ? r.color.slice(7) : undefined)
+            || (ownColor ? undefined : fallback.colorScheme);
+        return {
         text: String(r.text == null ? '' : r.text),
         fontSize: r.fontSize ?? fallback.fontSize,
-        color: colorFromPptx(r.color) || fallback.color,
+        color: col,
+        colorScheme: scheme,
+        // 记录导入时的颜色；导出时只要当前色仍等于它，就还原 scheme 引用。
+        // 用户改色后当前色变化 → 写绝对色，无需任何「是否被改过」的标记。
+        colorOriginalHex: scheme
+            ? (ownColor ? (normalizeColor(col) || undefined) : fallback.colorOriginalHex)
+            : undefined,
         bold: !!r.bold,
         italic: !!r.italic,
         underline: !!r.underline,
@@ -1196,7 +1228,8 @@ function pptxRunsToRuns(runs: any, fallback: any) {
         smallCaps: r.smallCaps || undefined,
         // 软换行（a:br）：空文本 run，渲染为 <br>
         break: !!r.break
-    }));
+        };
+    });
 }
 
 /** 解析 'scheme:<name>' 主题色引用 → 编辑器当前主题（导入 PPTX 的自定义主题或默认蓝主题）下的具体颜色 */
@@ -1310,6 +1343,8 @@ function elementFromPptx(pe: any): any {
         el.inherited = true;
         el.locked = true;
     }
+    // 元素级隐藏（p:cNvPr@hidden）回读，保存时原样写回而不是过滤删除
+    if (pe.hidden) el.hidden = true;
     // 连接线（p:cxnSp）在标准 JSON 里是独立类型，编辑器统一按「线形状」处理：
     // 端点编辑、连接点吸附、渲染因此都能复用现成的线元素逻辑。
     // __raw 与原始几何一并保留 —— 未被改动时导出走无损回写（保住 a:stCxn/a:endCxn
@@ -1325,6 +1360,11 @@ function elementFromPptx(pe: any): any {
             // 源未显式指定颜色/字体时保持 undefined（继承主题），不可固化成编辑器默认值，
             // 否则原本靠母版/主题继承的文字会被固定成错误颜色（如深色背景上的文字变成深灰）
             el.color = pe.color != null ? colorFromPptx(pe.color) : undefined;
+            // 主题色引用来自解析端 __schemeColor 旁路（解析时已被 spColor 展开成 hex）。
+            // 同时记录导入时的颜色，导出时据此判断用户是否改过色。
+            el.colorScheme = pe.__schemeColor
+                || (typeof pe.color === 'string' && pe.color.startsWith('scheme:') ? pe.color.slice(7) : undefined);
+            el.colorOriginalHex = el.colorScheme ? (normalizeColor(el.color) || undefined) : undefined;
             el.bold = !!pe.bold; el.italic = !!pe.italic; el.underline = !!pe.underline;
             el.fontFace = pe.fontFace || null;
             // 东亚字体（a:ea）：中文实际字形。保持与 fontFace 相同的「源未指定即留空」策略，
@@ -1376,6 +1416,7 @@ function elementFromPptx(pe: any): any {
             el.propsSet = {
                 fontSize: pe.fontSize != null,
                 fontFace: !!pe.fontFace,
+                color: pe.color != null,
                 align: !!pe.align,
                 valign: !!pe.valign,
                 lineSpacing: pe.lineSpacing != null && pe.lineSpacing !== ''
@@ -1385,7 +1426,11 @@ function elementFromPptx(pe: any): any {
             el.bullet = eb ? ((eb === 'number' || (eb.type === 'number')) ? 'number' : true) : false;
             // indentLeft 单位是 pt，编辑器内部用 px（保留浮点，避免 EMU→pt→px 往返舍入丢失精度）
             el.indent = pe.indentLeft ? ptToPx(pe.indentLeft) : 0;
-            const fallback = { fontSize: el.fontSize, color: el.color, fontFace: el.fontFace, fontFaceEa: el.fontFaceEa };
+            const fallback = {
+                fontSize: el.fontSize, color: el.color,
+                colorScheme: el.colorScheme, colorOriginalHex: el.colorOriginalHex,
+                fontFace: el.fontFace, fontFaceEa: el.fontFaceEa
+            };
             if (pe.paragraphs && pe.paragraphs.length) {
                 el.paragraphs = pe.paragraphs.map((p: any) => {
                     const pb = p.bullet;
@@ -1711,6 +1756,7 @@ export function docFromPptx(pptxDoc: any, opts: { fileName?: string } = {}): any
     // 保留原始元数据与自定义属性，导出时原样写回
     if (pptxDoc.metadata) doc.metadata = pptxDoc.metadata;
     if (pptxDoc.customProps) doc.customProps = pptxDoc.customProps;
+    if (Array.isArray(pptxDoc.fonts) && pptxDoc.fonts.length) doc.fonts = pptxDoc.fonts;
     if (pptxDoc.thumbnail) doc.thumbnail = pptxDoc.thumbnail;
     // 分节信息（p14:sectionLst）需要在编辑-保存链路中保留
     if (Array.isArray(pptxDoc.sections)) doc.sections = JSON.parse(JSON.stringify(pptxDoc.sections));
@@ -1817,6 +1863,7 @@ export function docFromPptx(pptxDoc: any, opts: { fileName?: string } = {}): any
                     duration: animSecondsToMs(a.duration ?? 0.5),
                     presetClass: a.presetClass,
                     presetId: a.presetId,
+                    presetSubtype: a.presetSubtype,
                     direction: a.direction,
                     trigger: trig || 'afterPrev',
                     delay: a.delay != null ? animSecondsToMs(a.delay) : undefined,

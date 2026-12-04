@@ -10,6 +10,8 @@
   "extension.chooseFolder": "选择文件夹",
   "extension.pickConvert": "请打开一个 PPTX 文件，或在资源管理器中选中一个 PPTX 文件后再转换。",
   "extension.unsupported": "文档转换目前仅支持 .pptx 文件。",
+  "extension.pickInspect": "请打开一个 PPTX 文件，或在资源管理器中选中一个 PPTX 文件后再检查。",
+  "extension.inspectUnsupported": "仅支持检查 .pptx 文件。",
   "extension.convertTitle": "PPTX：转换文档格式",
   "extension.convertTo": "将「{0}」转换为哪种格式？",
   "extension.converting": "正在转换文档…",
@@ -26,5 +28,6 @@
   "extension.reloadChanged": "“{0}”已在磁盘上修改，是否重新加载？",
   "extension.reload": "重新加载",
   "extension.keepCurrent": "保留当前内容",
-  "extension.fileDeleted": "“{0}”已从磁盘删除，请另存以保留更改。"
+  "extension.fileDeleted": "“{0}”已从磁盘删除，请另存以保留更改。",
+  "extension.inspectFailed": "检查 PPTX 失败：{0}"
 }

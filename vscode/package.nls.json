@@ -5,6 +5,8 @@
   "command.editMode": "PPTX: Edit",
   "command.toggleMode": "PPTX: Switch Preview / Edit",
   "command.convert": "PPTX: Convert Document Format...",
+  "command.inspectPackage": "PPTX: Inspect OOXML Package Parts",
+  "command.exportJson": "PPTX: Export Semantic JSON",
   "customEditor.pptx": "PPTX Editor",
   "package.displayName": "PPTX Editor",
   "config.title": "PPTX Editor",

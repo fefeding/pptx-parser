@@ -71,6 +71,14 @@ import {
 import { exportSlidesToPng } from './exporter';
 import type { ExportedSlide } from './exporter';
 import {
+  parseSlideHtmlMeta,
+  resolveAutoAdvanceMs,
+  resolveSlideTransition,
+  presentationKeyframes,
+  animationIterations
+} from './presentation';
+import type { EntranceFrames } from './presentation';
+import {
   hasOpenModal,
   closeModal,
   openTableSizeDialog,
@@ -260,6 +268,16 @@ let presentTimerId: ReturnType<typeof setInterval> | null = null;
 /** Element entrance animations on the current slide that advance on click (sequenced). */
 let presentClickAnims: { node: HTMLElement; kf: any; opts: KeyframeAnimationOptions; cls: string }[] = [];
 let presentClickIdx = 0;
+/** 预览模式（无编辑模型）下，当前页从 data-transition/data-timing 解析出的切换与计时 */
+let presentPreviewMeta: { transition: any | null; timing: ReturnType<typeof parseSlideHtmlMeta>['timing'] } = { transition: null, timing: {} };
+/** 自动换片定时器（每次 renderPresent 重建） */
+let presentAdvanceTimerId: ReturnType<typeof setTimeout> | null = null;
+/** 放映渲染序号：快速翻页时让迟到的异步渲染作废，避免用旧页状态重建定时器 */
+let presentRenderToken = 0;
+
+function clearAutoAdvance(): void {
+  if (presentAdvanceTimerId !== null) { clearTimeout(presentAdvanceTimerId); presentAdvanceTimerId = null; }
+}
 let docInfoEl!: HTMLElement;
 let toastEl!: HTMLElement;
 
@@ -4296,6 +4314,8 @@ function updatePresentTimer() {
 
 /** `fromCurrent` shows the show from the current slide (Shift+F5) instead of the first one. */
 async function startPresent(fromCurrent = false) {
+  clearAutoAdvance();
+  presentRenderToken++; // 上一场放映可能还有在途的异步渲染
   if (state.mode === 'edit' && store.editingId) commitEditing();
   if (!fromCurrent) state.current = 0;
   if (state.mode === 'edit') store.setSlide(state.current);
@@ -4313,6 +4333,8 @@ function stopPresent() {
   if (!presentEl.classList.contains('on')) return;
   presentEl.className = 'present';
   presentEl.classList.remove('present-black');
+  clearAutoAdvance();
+  presentRenderToken++; // 作废在途渲染，防止退出后又被设上自动换片定时器
   if (presentTimerId) { clearInterval(presentTimerId); presentTimerId = null; }
   disposeStaleCharts();
   renderAll();
@@ -4332,6 +4354,7 @@ function stopPresent() {
  * @param withTransition  false on a pure resize redraw, where re-playing the transition is unwanted.
  */
 async function renderPresent(dir = 1, withTransition = true): Promise<void> {
+  const token = ++presentRenderToken;
   disposeStaleCharts();
   const editing = state.mode === 'edit' && !!store.doc && !!store.doc.slides;
   const sz = editing ? store.doc.slideSize || state.slideSize : state.slideSize;
@@ -4349,6 +4372,8 @@ async function renderPresent(dir = 1, withTransition = true): Promise<void> {
         if (!bytes?.length) return;
         const result = await pptxToHtml(bytes, PARSE_OPTS);
         if (!result) return;
+        // 快速翻页：已有更新的渲染接管，迟到的一次必须整体放弃（含自动换片定时器）
+        if (token !== presentRenderToken) return;
         state.present = {
           slides: result.slides.map((s: any) => s.html),
           charts: result.charts || [],
@@ -4361,21 +4386,16 @@ async function renderPresent(dir = 1, withTransition = true): Promise<void> {
       }
     }
     if (state.present.global) ensureGlobalStyles(state.present.global);
-    layer.innerHTML = state.present.slides[state.current] || '';
-    // 预览模式没有编辑器模型，动画随 pptxToHtml 的 data-timing 下发（每项带 OOXML spid）。
-    // 把 spid 映射成 target 后复用同一套播放逻辑：保存后重新打开（默认预览模式）仍有动画。
-    let previewAnims: any[] = [];
-    try {
-      const slideEl = layer.querySelector('.slide[data-timing]') as HTMLElement | null;
-      const payload = JSON.parse(slideEl?.dataset.timing || '{}');
-      if (Array.isArray(payload.animations)) {
-        previewAnims = payload.animations.map((a: any) => ({
-          ...a,
-          target: String(a.spid ?? a.target ?? ''),
-          trigger: a.trigger || 'onClick'
-        }));
-      }
-    } catch { previewAnims = []; }
+    const slideHtml = state.present.slides[state.current] || '';
+    layer.innerHTML = slideHtml;
+    // 预览模式没有编辑器模型：切换/计时/动画都从 pptxToHtml 下发的 data-* 属性解析。
+    // 用纯函数解析（见 presentation.ts），放映行为与编辑模式保持一致。
+    presentPreviewMeta = parseSlideHtmlMeta(slideHtml);
+    const previewAnims = (presentPreviewMeta.timing.animations || []).map((a: any) => ({
+      ...a,
+      target: String(a.spid ?? a.target ?? ''),
+      trigger: a.trigger || 'onClick'
+    }));
     applyEntranceAnimations(layer, { animations: previewAnims });
   }
 
@@ -4383,7 +4403,9 @@ async function renderPresent(dir = 1, withTransition = true): Promise<void> {
   presentHostEl.style.height = sz.height + 'px';
   presentCountEl.textContent = t('present.counter', state.current + 1, slideCount());
 
-  const trans: any = editing ? store.doc.slides[state.current].transition || { type: 'none' } : { type: 'none' };
+  const trans: any = editing
+    ? (store.doc.slides[state.current].transition || { type: 'none' })
+    : (presentPreviewMeta.transition || { type: 'none' });
   const playTrans = withTransition && !!prev && trans.type && trans.type !== 'none';
   if (playTrans) {
     presentHostEl.appendChild(layer);
@@ -4410,15 +4432,42 @@ async function renderPresent(dir = 1, withTransition = true): Promise<void> {
       });
     });
   });
+  if (token !== presentRenderToken) return;
   renderPresenterPanel();
+  scheduleAutoAdvance(editing, trans);
 }
 
-/** The current slide's transition (edit mode only; preview has no model). */
+/**
+ * 按当前页的 advanceTime / data-timing.autoplay / transition.advanceAfterTime 调度自动换片。
+ * 优先级与生成端 buildTimingNode 一致；预览模式必须消费 data-timing.autoplay，
+ * 因为 slide.advanceTime 保存后正是落到 p:timing（而不是 p:transition@advTm）。
+ * 与 PowerPoint 一致：还有未播放的 onClick 动画时先等动画，不自动换页。
+ */
+function scheduleAutoAdvance(editing: boolean, trans: any): void {
+  clearAutoAdvance();
+  if (!presentEl.classList.contains('on')) return;
+  if (presentClickIdx < presentClickAnims.length) return;
+  const slide: any = editing ? store.doc?.slides?.[state.current] : null;
+  const ms = resolveAutoAdvanceMs({
+    editing,
+    slide,
+    timing: editing ? undefined : presentPreviewMeta.timing,
+    transition: trans
+  });
+  if (ms <= 0) return;
+  presentAdvanceTimerId = setTimeout(() => {
+    presentAdvanceTimerId = null;
+    if (presentEl.classList.contains('on')) presentGo(1);
+  }, ms);
+}
+
+/** 当前页的切换：编辑模式只取模型（无切换则为 null），仅预览模式回退到 data-transition。 */
 function currentTransition(): any {
-  if (state.mode === 'edit' && store.doc?.slides?.[state.current]?.transition) {
-    return store.doc.slides[state.current].transition;
-  }
-  return null;
+  return resolveSlideTransition({
+    editing: state.mode === 'edit',
+    modelTransition: store.doc?.slides?.[state.current]?.transition,
+    previewTransition: presentPreviewMeta.transition
+  });
 }
 
 /**
@@ -4431,6 +4480,11 @@ function presentClick() {
   if (presentClickIdx < presentClickAnims.length) {
     const item = presentClickAnims[presentClickIdx++];
     playEntrance(item.node, item.kf, { ...item.opts, delay: 0 });
+    // 最后一个点击动画播完后启用自动换片（若本页配了 advanceTime）
+    if (presentClickIdx >= presentClickAnims.length) {
+      const editing = state.mode === 'edit' && !!store.doc && !!store.doc.slides;
+      scheduleAutoAdvance(editing, currentTransition());
+    }
     return;
   }
   const trans = currentTransition();
@@ -4439,6 +4493,7 @@ function presentClick() {
 }
 
 function presentGo(delta: number) {
+  clearAutoAdvance();
   const total = slideCount();
   const next = state.current + delta;
   if (next < 0) return;
@@ -4608,148 +4663,16 @@ function playBandTransition(prev: HTMLElement, next: HTMLElement, trans: any, di
 
 // ---------- Element entrance animations ----------
 
-interface EntranceFrame {
-  opacity?: number;
-  transform?: string;
-  clipPath?: string;
-  offset?: number;
-}
-
 /**
- * Full keyframe list for one element animation. `frames` is what actually plays; its first entry
- * doubles as the pre-animation "hidden" state primed by applyEntranceAnimations, so there is no
- * flash between slide paint and animation start. Multi-step effects (bounce / shake / flash) need
- * more than a [from, to] pair, hence a list with explicit offsets.
- */
-interface EntranceFrames {
-  frames: EntranceFrame[];
-}
-
-/**
- * Normalize an animation duration to milliseconds. The editor stores milliseconds (default 500),
- * but animations round-tripped through PPTX come back in seconds (e.g. 0.5), which would otherwise
- * produce an imperceptible 0.5ms animation. Anything below 20 is treated as seconds.
+ * Full keyframe list for one element animation (`EntranceFrames` 定义在 ./presentation，
+ * 放映纯逻辑与状态机共用同一份类型). `frames` 的第一帧也用于 applyEntranceAnimations
+ * 预设初始态，避免幻灯片绘制到动画开始之间闪一下；bounce / shake / flash 需要多帧。
  */
 // 动画时长归一由主库 animDurationMs 提供（@fefeding/ppt-parser）。
 
-/** Map an animation record to its keyframes (for the `entr`/`exit`/`emph` classes). */
+/** Map an animation record to its keyframes (entr / exit / emph / path / mediacall). */
 function entranceKeyframes(a: any): EntranceFrames {
-  const dir = a.direction || 'l';
-  const dist = 80; // px
-  // direction → offset / clip edge
-  const move: Record<string, string> = {
-    l: `translateX(${-dist}px)`,
-    r: `translateX(${dist}px)`,
-    t: `translateY(${-dist}px)`,
-    b: `translateY(${dist}px)`
-  };
-  const clipFrom: Record<string, string> = {
-    l: 'inset(0 0 0 100%)', // reveal expands rightward (comes from left)
-    r: 'inset(0 100% 0 0)', // reveal expands leftward
-    t: 'inset(100% 0 0 0)',
-    b: 'inset(0 0 100% 0)'
-  };
-  const type = a.type || 'fadeIn';
-  if (a.presetClass === 'emph') {
-    // Emphasis: the element is already on stage; every effect returns to the natural state at the
-    // end (PowerPoint emphasis effects never permanently change the object).
-    switch (type) {
-      case 'grow':
-        return {
-          frames: [
-            { opacity: 1, transform: 'scale(1)', offset: 0 },
-            { opacity: 1, transform: 'scale(1.3)', offset: 0.7 },
-            { opacity: 1, transform: 'scale(1)', offset: 1 }
-          ]
-        };
-      case 'shake':
-        return {
-          frames: [
-            { opacity: 1, transform: 'translateX(0)', offset: 0 },
-            { opacity: 1, transform: 'translateX(-11px)', offset: 0.16 },
-            { opacity: 1, transform: 'translateX(11px)', offset: 0.32 },
-            { opacity: 1, transform: 'translateX(-9px)', offset: 0.48 },
-            { opacity: 1, transform: 'translateX(9px)', offset: 0.62 },
-            { opacity: 1, transform: 'translateX(-5px)', offset: 0.76 },
-            { opacity: 1, transform: 'translateX(5px)', offset: 0.9 },
-            { opacity: 1, transform: 'translateX(0)', offset: 1 }
-          ]
-        };
-      case 'flash':
-        return {
-          frames: [
-            { opacity: 1, offset: 0 },
-            { opacity: 0, offset: 0.25 },
-            { opacity: 1, offset: 0.5 },
-            { opacity: 0, offset: 0.75 },
-            { opacity: 1, offset: 1 }
-          ]
-        };
-      case 'pulse':
-      default:
-        // pulse: normal → enlarged → normal (smooth, no snap-back)
-        return {
-          frames: [
-            { opacity: 1, transform: 'scale(1)', offset: 0 },
-            { opacity: 1, transform: 'scale(1.12)', offset: 0.5 },
-            { opacity: 1, transform: 'scale(1)', offset: 1 }
-          ]
-        };
-    }
-  }
-  if (a.presetClass === 'exit') {
-    // reverse: visible → hidden
-    switch (type) {
-      case 'fadeOut':
-        return { frames: [{ opacity: 1 }, { opacity: 0 }] };
-      case 'wipeOut':
-      case 'wipe':
-        return { frames: [{ opacity: 1, clipPath: 'none' }, { opacity: 1, clipPath: clipFrom[dir] }] };
-      case 'zoomOut':
-      case 'zoom':
-        return { frames: [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.3)' }] };
-      case 'flyOut':
-      case 'fly':
-      default:
-        return { frames: [{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: move[dir] }] };
-    }
-  }
-  // entrance
-  switch (type) {
-    case 'flyIn':
-    case 'fly':
-      return { frames: [{ opacity: 0, transform: move[dir] }, { opacity: 1 }] };
-    case 'wipeIn':
-    case 'wipe':
-      return { frames: [{ opacity: 1, clipPath: clipFrom[dir] }, { opacity: 1, clipPath: 'inset(0 0 0 0)' }] };
-    case 'zoomIn':
-    case 'zoom':
-      return { frames: [{ opacity: 0, transform: 'scale(0.3)' }, { opacity: 1 }] };
-    case 'riseUp':
-      return { frames: [{ opacity: 0, transform: 'translateY(60px)' }, { opacity: 1 }] };
-    case 'bounceIn':
-    case 'bounce': {
-      // Drop in from one side, then two diminishing rebounds before settling.
-      // ('b' reverses the drop direction; all others fall from above, like PowerPoint's Bounce In.)
-      // The drop distance is intentionally larger than the other effects so the bounce reads clearly.
-      const fromBelow = dir === 'b';
-      const top = fromBelow ? 'translateY(120px)' : 'translateY(-120px)';
-      const rebound = (px: number) => `translateY(${fromBelow ? px : -px}px)`;
-      return {
-        frames: [
-          { opacity: 0, transform: top, offset: 0 },
-          { opacity: 1, transform: 'translateY(0)', offset: 0.4 },
-          { opacity: 1, transform: rebound(28), offset: 0.58 },
-          { opacity: 1, transform: 'translateY(0)', offset: 0.73 },
-          { opacity: 1, transform: rebound(12), offset: 0.87 },
-          { opacity: 1, transform: 'translateY(0)', offset: 1 }
-        ]
-      };
-    }
-    case 'fadeIn':
-    default:
-      return { frames: [{ opacity: 0 }, { opacity: 1 }] };
-  }
+  return presentationKeyframes(a);
 }
 
 /** Play one element entrance animation and clear inline styles when done. */
@@ -4795,7 +4718,8 @@ function applyEntranceAnimations(layer: HTMLElement, slide: any): void {
     if (start.transform) node.style.transform = start.transform;
     if (start.clipPath) node.style.clipPath = start.clipPath;
     const dur = animDurationMs(a.duration);
-    const opts: KeyframeAnimationOptions = { duration: dur, easing: 'ease', fill: 'both' };
+    // repeat（OOXML repeatCount / 编辑器 repeat）→ Web Animations iterations
+    const opts: KeyframeAnimationOptions = { duration: dur, easing: 'ease', fill: 'both', iterations: animationIterations(a) };
     const trigger = normTrigger(a.trigger);
     if (trigger === 'onClick') {
       presentClickAnims.push({ node, kf, opts, cls: a.presetClass || 'entr' });

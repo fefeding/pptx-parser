@@ -9,5 +9,7 @@
   "package.displayName": "PPTX 编辑器",
   "config.title": "PPTX 编辑器",
   "config.grid": "默认在 PPTX 画布上显示编辑网格。",
-  "config.snap": "拖动时吸附到参考线和幻灯片边缘。"
+  "config.snap": "拖动时吸附到参考线和幻灯片边缘。",
+  "command.inspectPackage": "PPTX：检查 OOXML 包部件",
+  "command.exportJson": "PPTX：导出语义 JSON"
 }

@@ -1261,10 +1261,27 @@ function extractSlideTransition(slideContent: XmlNode) {
         duration = speedMap[transition.attrs["spd"]] || 1000;
     }
     
-    return {
+    const out: any = {
         type: transitionType,
         duration: duration
     };
+    // 自动换片与点击换片：与标准 JSON（extractSlideTransition → PptxTransition）保持同一字段，
+    // 让预览放映（data-transition）与编辑放映读到同一套语义。
+    const ta = (transition as any).attrs;
+    if (ta) {
+        if (ta.advTm != null) out.advanceAfterTime = Math.round(Number(ta.advTm) || 0);
+        // 与标准 JSON 链路一致：规范属性名 advClick，兼容历史误写的 advanceOnClick
+        const clickAttr = ta.advClick ?? ta.advanceOnClick;
+        if (clickAttr === '0' || clickAttr === 0 || clickAttr === 'false' || clickAttr === false) {
+            out.advanceOnClick = false;
+        }
+    }
+    // dir 属于类型子元素（如 p:wipe@dir），不是 p:transition 本身；
+    // 生成端正是这样写的，故从 p:<type> 节点取，p:transition@dir 仅作旧文件兜底。
+    const typeNode = (transition as any)[`p:${transitionType}`];
+    const dir = (typeNode && typeNode.attrs && typeNode.attrs.dir) ?? ta?.dir;
+    if (dir != null) out.direction = String(dir);
+    return out;
 }
 
 /**

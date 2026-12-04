@@ -169,6 +169,13 @@ function readRunStyle(rPr: any, themeMap: Record<string, string> = {}, resolveHr
     const color = (directColorNode ? spColor(directColorNode, themeMap) : undefined)
         || spColor(rPr['a:solidFill'], themeMap);
     if (color) style.color = color;
+    // 主题色引用旁路：spColor 会把 a:schemeClr 解析成绝对色，原始色槽名在此单独保留。
+    // 编辑器链路据此在保存时写回 a:schemeClr，避免「打开→编辑→保存」把主题色固化成 hex。
+    // 只存色槽名（accent1 等），不是 'scheme:' 字符串，因此不会被 resolveSchemeRefs 替换。
+    const schemeNode = rPr['a:schemeClr'] || (rPr['a:solidFill'] && rPr['a:solidFill']['a:schemeClr']);
+    if (schemeNode && schemeNode.attrs && schemeNode.attrs.val) {
+        (style as any).__schemeColor = String(schemeNode.attrs.val);
+    }
     const latin = rPr['a:latin'];
     if (latin && latin.attrs && latin.attrs.typeface) style.fontFace = String(latin.attrs.typeface);
     // 东亚字体（a:ea）：中文/日文/韩文字符实际使用的字形。
@@ -1049,6 +1056,29 @@ function getShapeId(key: string, node: any): string | undefined {
     const nv = node && nvKey[key] && node[nvKey[key]];
     const cNvPr = nv && nv['p:cNvPr'];
     return cNvPr && cNvPr.attrs && cNvPr.attrs.id != null ? String(cNvPr.attrs.id) : undefined;
+}
+
+/** 各形状类型的非可视容器键（含组合），用于读取 p:cNvPr 属性 */
+const NV_CONTAINER_KEYS = ['p:nvSpPr', 'p:nvPicPr', 'p:nvCxnSpPr', 'p:nvGraphicFramePr', 'p:nvGrpSpPr'];
+
+/**
+ * 读取元素级隐藏标记（p:cNvPr@hidden）。
+ * 兼容：p:cNvPr 为数组（部分 XML 解析器形态）、xsd:boolean 的 1/true/on 三种写法。
+ * 不依赖节点标签名，因此组合（p:grpSp）也能读到。
+ */
+function isHiddenNode(node: any): boolean {
+    if (!node || typeof node !== 'object') return false;
+    for (const nvKey of NV_CONTAINER_KEYS) {
+        const nv = node[nvKey];
+        if (!nv) continue;
+        const cNvPr = nv['p:cNvPr'];
+        const one = Array.isArray(cNvPr) ? cNvPr[0] : cNvPr;
+        const raw = one && one.attrs && one.attrs.hidden;
+        if (raw == null) continue;
+        const v = String(raw).toLowerCase();
+        if (v === '1' || v === 'true' || v === 'on') return true;
+    }
+    return false;
 }
 
 /** OOXML preset token → 编辑器/UI 动画类型名（写入端 ANIM_PRESET_TOKEN 的反向映射）。 */
@@ -2051,6 +2081,9 @@ export async function extractSlideToStandard(
                     // 且不能依赖 __raw——group 等语义元素不挂 __raw。
                     const shapeSpid = getShapeId(key, node);
                     if (shapeSpid) (el as any).spid = shapeSpid;
+                    // 元素级隐藏（p:cNvPr@hidden）：形状保留在包内但放映不显示。
+                    // 与「从 spTree 移除」语义不同，编辑链路必须回读并原样写回，否则保存即丢失隐藏状态。
+                    if (isHiddenNode(node)) (el as any).hidden = true;
                     // 依赖携带：语义层未覆盖的类型必须附带，否则 __raw 无法独立回写；
                     // 语义类型仅在 rawDeps:'all' 时附带（供 rawFallback 使用）
                     if (allDeps || !SEMANTIC_TYPES.has(el.type)) {
@@ -2135,6 +2168,8 @@ export async function extractSlideToStandard(
                 // group 不挂 __raw，但仍需 spid：动画可以指向整个组合
                 const groupSpid = getShapeId('p:grpSp', node);
                 if (groupSpid) (g as any).spid = groupSpid;
+                // 组合自身的 hidden 也在此回读（processTree 对 p:grpSp 走 processGroup，不经过 processNode）
+                if (isHiddenNode(node)) (g as any).hidden = true;
                 // 组合级旋转/翻转：OOXML grpSpPr/a:xfrm/@rot（1/60000 度）与 @flipH/@flipV。
                 // 作用于整个组容器（旋转中心为组边界框中心，与 PowerPoint 一致），子元素坐标保持相对偏移。
                 if (gxfAttrs && gxfAttrs.rot != null && Number(gxfAttrs.rot) !== 0) {
@@ -2597,6 +2632,7 @@ async function nodeToElement(
         if (firstRun) {
             if (firstRun.fontSize !== undefined) textEl.fontSize = firstRun.fontSize;
             if (firstRun.color !== undefined) textEl.color = firstRun.color;
+            if ((firstRun as any).__schemeColor) (textEl as any).__schemeColor = (firstRun as any).__schemeColor;
             if (firstRun.bold !== undefined) textEl.bold = firstRun.bold;
             if (firstRun.italic !== undefined) textEl.italic = firstRun.italic;
             if (firstRun.underline !== undefined) textEl.underline = firstRun.underline;
@@ -2900,7 +2936,8 @@ function resolveSchemeRefs(value: any, themeMap: Record<string, string>): void {
     for (const [k, v] of Object.entries(value)) {
         // __raw 是解析端原样保留的 XML 树，必须保持字节级保真（主题色引用在导出时由 OOXML 自身
         // 重新按主题解析），递归进入会把它就地硬编码，破坏 round-trip 严格一致。
-        if (k === '__raw') continue;
+        // __schemeColor 只存色槽名（如 accent1），不是颜色值，跳过以免被误处理。
+        if (k === '__raw' || k === '__schemeColor') continue;
         if (typeof v === 'string' && v.startsWith('scheme:')) {
             const hex = themeMap[v.slice(7).toLowerCase()];
             if (hex) (value as any)[k] = hex;

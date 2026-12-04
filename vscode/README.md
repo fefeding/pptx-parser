@@ -99,13 +99,25 @@ holds the runtime defaults, and `l10n/<lang>.json` / `l10n/<lang>.bundle.l10n.js
   through untouched (`__rawXml`), including multi-theme decks: every `themeN.xml` /
   `slideMasterN.xml` / `slideLayoutN.xml` is written back byte-for-byte and each slide keeps its
   original layout binding (verified on samples with 2 themes / 2 masters / 24 layouts).
+- **Embedded fonts, element-level hidden state and theme colours are preserved.** Embedded font
+  parts (`ppt/fonts/*.fntdata`) survive edit→save; hidden elements are written as `p:cNvPr@hidden`
+  instead of being deleted; and a run coloured via `schemeClr` stays a theme reference after
+  unrelated text edits (only an explicit colour change converts it to a literal value).
 - The preview mode uses `pptxToHtml` for the most faithful rendering of the original file.
+  Slide-show playback consumes its `data-transition` / `data-timing` for transitions, automatic
+  advance and element animations, so preview and edit modes behave the same way.
+- **Inspect commands**: `PPTX: Inspect OOXML Package Parts` lists every part of the current deck
+  in a Markdown document (XML/rels as text, binary parts as size + SHA-256 instead of a second
+  base64 copy); `PPTX: Export Semantic JSON` dumps the parser's semantic model for diagnostics and
+  diffing, with embedded binary payloads redacted. Both use the latest bytes including unsaved
+  webview edits.
 - Charts are rendered with ECharts (the same renderer the parser's preview uses), including 3D
   charts where supported by the source.
-- Complex objects such as OLE and equations are retained as raw OOXML (`__raw`) but are not visually
-  editable. SmartArt is retained the same way, with the addition that the **text of its nodes can be
-  edited** (double-click the graphic) — the change is written into the diagram parts in place, so the
-  original layout and colours stay untouched.
+- OLE objects are retained as raw OOXML (`__raw`) and are not visually editable. Equations can be
+  edited as linear text (double-click) while the OMML payload stays lossless; this is not a
+  WYSIWYG formula editor. SmartArt is retained the same way, with the addition that the **text of
+  its nodes can be edited** (double-click the graphic) — the change is written into the diagram
+  parts in place, so the original layout and colours stay untouched.
 - **Editor-only metadata**: media playback options (autoplay / loop / cross-slide / mute / volume /
   trim / fade) and comment **resolved / reply threads** are stored as custom `jdoc*` extension
   attributes on the underlying OOXML. They round-trip losslessly inside this editor, but PowerPoint

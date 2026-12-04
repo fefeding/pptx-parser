@@ -3,6 +3,7 @@ import { statSync } from 'node:fs';
 import * as nodePath from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import { PptxCustomDocument } from './pptx-document';
+import { inspectPackage, formatPackageReport, exportSemanticJson } from './inspect';
 import { CONVERT_TARGETS, convertPptxBytes, isPptxPath } from './convert';
 import type { ConvertTargetMeta } from './convert';
 import type { EditorMode, HostToWebview, ViewerConfig, WebviewToHost } from './protocol';
@@ -476,6 +477,56 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
    * has no activeTextEditor) and then to the active text editor. For the active custom
    * editor we use its in-memory bytes so unsaved edits are reflected in the output.
    */
+  /** Resolve the PPTX bytes to inspect: active editor (incl. unsaved edits) or a file on disk. */
+  private async inspectBytes(uri?: vscode.Uri): Promise<{ bytes: Uint8Array; name: string } | null> {
+    const active = this._activeDoc;
+    const target = uri || active?.uri || vscode.window.activeTextEditor?.document.uri;
+    if (!target) {
+      vscode.window.showInformationMessage(loc('extension.pickInspect', 'Open a PPTX file or select one in the Explorer to inspect it.'));
+      return null;
+    }
+    if (!isPptxPath(target.path)) {
+      vscode.window.showWarningMessage(loc('extension.inspectUnsupported', 'Only .pptx files can be inspected.'));
+      return null;
+    }
+    const fromMemory = !!active && target.toString() === active.uri.toString();
+    if (fromMemory && active && !(await this.flushPendingSync(active))) {
+      throw new Error('无法序列化最新编辑，已取消检查');
+    }
+    const bytes = fromMemory && active ? active.currentBytes : await vscode.workspace.fs.readFile(target);
+    const name = target.path.split(/[\\/]/).pop() || 'presentation.pptx';
+    return { bytes, name };
+  }
+
+  /** Inspect OOXML package parts in an untitled text document. */
+  public async inspectPackage(uri?: vscode.Uri): Promise<void> {
+    try {
+      const src = await this.inspectBytes(uri);
+      if (!src) return;
+      const result = await inspectPackage(src.bytes);
+      const doc = await vscode.workspace.openTextDocument({
+        language: 'markdown',
+        content: `<!-- ${src.name} -->\n\n${formatPackageReport(result)}`
+      });
+      await vscode.window.showTextDocument(doc, { preview: true });
+    } catch (e: any) {
+      vscode.window.showErrorMessage(loc('extension.inspectFailed', 'Failed to inspect PPTX: {0}', String(e?.message || e)));
+    }
+  }
+
+  /** Export the semantic JSON document for diagnostics / diffing. */
+  public async exportJson(uri?: vscode.Uri): Promise<void> {
+    try {
+      const src = await this.inspectBytes(uri);
+      if (!src) return;
+      const json = await exportSemanticJson(src.bytes);
+      const doc = await vscode.workspace.openTextDocument({ language: 'json', content: json });
+      await vscode.window.showTextDocument(doc, { preview: true });
+    } catch (e: any) {
+      vscode.window.showErrorMessage(loc('extension.inspectFailed', 'Failed to inspect PPTX: {0}', String(e?.message || e)));
+    }
+  }
+
   public async convertUri(uri?: vscode.Uri, forcedTarget?: string): Promise<void> {
     const active = this._activeDoc;
     const target = uri || active?.uri || vscode.window.activeTextEditor?.document.uri;
@@ -606,7 +657,9 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('pptx-parser.viewMode', () => provider.setActiveMode('preview')),
     vscode.commands.registerCommand('pptx-parser.editMode', () => provider.setActiveMode('edit')),
     vscode.commands.registerCommand('pptx-parser.toggleMode', () => provider.toggleActiveMode()),
-    vscode.commands.registerCommand('pptx-parser.convert', (uri?: vscode.Uri) => provider.convertUri(uri))
+    vscode.commands.registerCommand('pptx-parser.convert', (uri?: vscode.Uri) => provider.convertUri(uri)),
+    vscode.commands.registerCommand('pptx-parser.inspectPackage', (uri?: vscode.Uri) => provider.inspectPackage(uri)),
+    vscode.commands.registerCommand('pptx-parser.exportJson', (uri?: vscode.Uri) => provider.exportJson(uri))
   );
 }
 

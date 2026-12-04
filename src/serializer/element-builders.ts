@@ -67,6 +67,19 @@ function normalizeShapeType(t?: string): string {
     return PRESET_GEOMETRIES.has(t) ? t : 'rect';
 }
 
+/**
+ * p:cNvPr 公共属性：替代文本 + 元素级隐藏（p:cNvPr@hidden="1"）。
+ * hidden 元素保留在 package 内但放映/编辑视图不显示——与「从 spTree 移除」语义不同。
+ */
+function cNvPrAttrs(el: any, id: number | string, name: string): Record<string, unknown> {
+    return {
+        id,
+        name,
+        descr: el.descr || null,
+        hidden: el.hidden ? 1 : null
+    };
+}
+
 /** 关系记录（写入 slide rels） */
 export interface SerializerRel {
     relId: string;
@@ -1193,7 +1206,7 @@ async function buildTextElement(ctx: SerializerContext, el: SerializerElement) {
         null,
         xmlNode('p:nvSpPr',
             null,
-            xmlNode('p:cNvPr', { id, name: el.name || `TextBox ${id - 1}`, descr: el.descr || null }),
+            xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `TextBox ${id - 1}`)),
             // 纯文本框标 txBox=1；带形状底的不是文本框（否则 PowerPoint 按文本框处理外观）
             xmlNode('p:cNvSpPr', isTxBox ? { txBox: 1 } : null),
             xmlNode('p:nvPr')
@@ -1561,7 +1574,7 @@ async function buildShapeElement(ctx: SerializerContext, el: SerializerElement) 
         null,
         xmlNode('p:nvSpPr',
             null,
-            xmlNode('p:cNvPr', { id, name: el.name || `Shape ${id - 1}`, descr: el.descr || null }),
+            xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Shape ${id - 1}`)),
             xmlNode('p:cNvSpPr'),
             xmlNode('p:nvPr')
         ),
@@ -1664,7 +1677,7 @@ async function buildImageElement(ctx: SerializerContext, el: SerializerElement) 
         null,
         xmlNode('p:nvPicPr',
             null,
-            xmlNode('p:cNvPr', { id, name: el.name || `Image ${id - 1}`, descr: el.descr || null }, cNvPrChildren),
+            xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Image ${id - 1}`), cNvPrChildren),
             xmlNode('p:cNvPicPr', null, xmlNode('a:picLocks', { noChangeAspect: 1 })),
             xmlNode('p:nvPr')
         ),
@@ -1716,7 +1729,7 @@ function buildChartElement(ctx: SerializerContext, el: SerializerElement) {
         null,
         xmlNode('p:nvGraphicFramePr',
         null,
-        xmlNode('p:cNvPr', { id, name: el.name || `Chart ${chartNum}`, descr: el.descr || null }),
+        xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Chart ${chartNum}`)),
         xmlNode('p:cNvGraphicFramePr'),
         xmlNode('p:nvPr')
         ),
@@ -2433,7 +2446,7 @@ function buildTableElement(ctx: SerializerContext, el: SerializerElement): Build
 
     return xmlNode('p:graphicFrame', null,
         xmlNode('p:nvGraphicFramePr', null,
-            xmlNode('p:cNvPr', { id, name: el.name || `Table ${id - 1}`, descr: el.descr || null }),
+            xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Table ${id - 1}`)),
             xmlNode('p:cNvGraphicFramePr', null, xmlNode('a:graphicFrameLocks', { noGrp: 1 })),
             xmlNode('p:nvPr')
         ),
@@ -2576,7 +2589,7 @@ async function buildGroupElement(ctx: SerializerContext, el: SerializerElement) 
         null,
         xmlNode('p:nvGrpSpPr',
             null,
-            xmlNode('p:cNvPr', { id, name: el.name || `Group ${id - 1}`, descr: el.descr || null }),
+            xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Group ${id - 1}`)),
             xmlNode('p:cNvGrpSpPr'),
             xmlNode('p:nvPr')
         ),
@@ -2638,7 +2651,7 @@ async function buildMediaElement(ctx: SerializerContext, el: SerializerElement, 
         xmlNode('p:nvPicPr',
             null,
             xmlNode('p:cNvPr', {
-                id, name: el.name || `${kind} ${id}`, descr: el.descr || null,
+                ...cNvPrAttrs(el, id, el.name || `${kind} ${id}`),
                 jdocLoop: (el as any).loop ? '1' : null,
                 jdocAutoplay: (el as any).autoplay ? '1' : null,
                 jdocCrossSlide: (el as any).crossSlide ? '1' : null,
@@ -3103,7 +3116,7 @@ async function buildDiagramElement(ctx: SerializerContext, el: SerializerElement
         null,
         xmlNode('p:nvGraphicFramePr',
             null,
-            xmlNode('p:cNvPr', { id, name: el.name || `Diagram ${id}`, descr: el.descr || null }),
+            xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Diagram ${id}`)),
             xmlNode('p:cNvGraphicFramePr'),
             xmlNode('p:nvPr')
         ),
@@ -3180,7 +3193,7 @@ function buildConnectorElement(ctx: SerializerContext, el: SerializerElement) {
         null,
         xmlNode('p:nvCxnSpPr',
             null,
-            xmlNode('p:cNvPr', { id, name: el.name || `Connector ${id - 1}`, descr: el.descr || null }),
+            xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Connector ${id - 1}`)),
             xmlNode('p:cNvCxnSpPr', null, ...cxnChildren),
             xmlNode('p:nvPr')
         ),
@@ -3266,7 +3279,7 @@ async function buildOleElement(ctx: SerializerContext, el: SerializerElement) {
     return xmlNode('p:graphicFrame',
         null,
         xmlNode('p:nvGraphicFramePr', null,
-            xmlNode('p:cNvPr', { id, name: el.name || `Object ${id - 1}`, descr: el.descr || null }),
+            xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Object ${id - 1}`)),
             xmlNode('p:cNvGraphicFramePr', null, xmlNode('a:graphicFrameLocks', { noGrp: 1 })),
             xmlNode('p:nvPr')
         ),
@@ -3320,7 +3333,7 @@ function buildMathElement(ctx: SerializerContext, el: SerializerElement) {
     return xmlNode('p:sp',
         null,
         xmlNode('p:nvSpPr', null,
-            xmlNode('p:cNvPr', { id, name: el.name || `Math ${id - 1}`, descr: el.descr || null }),
+            xmlNode('p:cNvPr', cNvPrAttrs(el, id, el.name || `Math ${id - 1}`)),
             xmlNode('p:cNvSpPr', { txBox: 1 }),
             xmlNode('p:nvPr')
         ),

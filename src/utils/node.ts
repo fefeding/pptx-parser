@@ -522,7 +522,29 @@ function applyGroupScale(xfrmNode: XmlNode | undefined, shapeType: string, wrapO
  * @param {Object} parentNode - 父节点
  * @returns {Promise<string>} 生成的HTML
  */
+/**
+ * OOXML 元素级隐藏（p:cNvPr@hidden）。隐藏形状保留在包内，但放映/预览不应显示。
+ * 各形状类型的非可视容器键不同，且 xsd:boolean 允许 1 / true / on 三种写法。
+ * 注意：只作用于 slide 内容树，母版/版式装饰形状不受此标记影响。
+ */
+function isHiddenShapeNode(node: XmlNode | undefined): boolean {
+    if (!node) return false;
+    for (const nvKey of ['p:nvSpPr', 'p:nvPicPr', 'p:nvCxnSpPr', 'p:nvGraphicFramePr', 'p:nvGrpSpPr']) {
+        const nv = (node as any)[nvKey];
+        const cNvPr = nv && nv['p:cNvPr'];
+        const one = Array.isArray(cNvPr) ? cNvPr[0] : cNvPr;
+        const raw = one && one.attrs && one.attrs.hidden;
+        if (raw == null) continue;
+        const v = String(raw).toLowerCase();
+        if (v === '1' || v === 'true' || v === 'on') return true;
+    }
+    return false;
+}
+
 async function processNodesInSlide(nodeKey: string, nodeValue: XmlNode, nodes: XmlNode, wrapObj: WarpObject, source: string, shapeType: string, settings: ParseSettings, parentNode?: XmlNode | undefined) {
+    // 隐藏元素不渲染（PowerPoint 语义：形状仍在包内，但放映/预览不显示）。
+    // 放在统一入口，幻灯片顶层与组合内递归子节点都能覆盖。
+    if (isHiddenShapeNode(nodeValue)) return '';
     switch (nodeKey) {
         case 'p:sp':    // Shape, Text
             return await processSpNode(nodeValue, parentNode, wrapObj, source, shapeType, settings);

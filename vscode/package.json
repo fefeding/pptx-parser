@@ -85,6 +85,16 @@
         "title": "%command.convert%",
         "category": "PPTX",
         "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "pptx-parser.inspectPackage",
+        "title": "%command.inspectPackage%",
+        "category": "PPTX"
+      },
+      {
+        "command": "pptx-parser.exportJson",
+        "title": "%command.exportJson%",
+        "category": "PPTX"
       }
     ],
     "menus": {
@@ -117,6 +127,16 @@
           "command": "pptx-parser.convert",
           "when": "resourceExtname == '.pptx'",
           "group": "navigation@1"
+        },
+        {
+          "command": "pptx-parser.inspectPackage",
+          "when": "resourceExtname == '.pptx'",
+          "group": "navigation@2"
+        },
+        {
+          "command": "pptx-parser.exportJson",
+          "when": "resourceExtname == '.pptx'",
+          "group": "navigation@3"
         }
       ],
       "editor/context": [
@@ -137,7 +157,8 @@
     "verify:package": "node scripts/verify-package.mjs",
     "type-check": "tsc --noEmit -p tsconfig.json",
     "check:l10n": "node scripts/check-l10n.mjs",
-    "verify": "npm run type-check && node scripts/check-l10n.mjs && node scripts/verify-package.mjs && node scripts/verify-convert.mjs",
+    "test": "vitest run",
+    "verify": "npm run type-check && npm run test && node scripts/check-l10n.mjs && node scripts/verify-package.mjs && node scripts/verify-convert.mjs",
     "package": "vsce package",
     "publish": "vsce publish"
   },
@@ -156,6 +177,7 @@
     "@types/vscode": "1.75.0",
     "@vscode/vsce": "^4.0.0",
     "esbuild": "^0.23.1",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^1.6.1"
   }
 }

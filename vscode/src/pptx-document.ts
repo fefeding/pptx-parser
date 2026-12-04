@@ -73,6 +73,11 @@ export class PptxCustomDocument implements vscode.CustomDocument {
     this._onDidChange.fire({ contentChanged: dirty });
   }
 
+  /** Latest PPTX bytes (including unsaved webview edits) for host-side inspection commands. */
+  get currentBytes(): Uint8Array {
+    return this._currentBytes;
+  }
+
   /** Payload for the webview. `originalBytes` is omitted when it equals the current bytes. */
   snapshot(): { mode: EditorMode; originalBytes?: string; bytes: string } {
     return {
