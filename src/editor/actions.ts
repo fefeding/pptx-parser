@@ -457,10 +457,14 @@ export function createActions(store: any) {
         }, { coalesce: 'insp' });
     }
 
-    function resizeTable(el: any, rows: number, cols: number) {
+    function resizeTable(el: any, rows: number, cols: number, opts: any = {}) {
         store.update((doc: any) => {
-            const target = findInDoc(doc, el.id);
+            // 用 opts.slideIndex 绑定对话框打开时的页码；尺寸取文档里的实时值，
+            // 不能用调用方捕获的 el（换页/连续 resize 后会是旧快照）。
+            const target = findInDoc(doc, el.id, opts.slideIndex);
             if (!target || target.type !== 'table') return;
+            const srcW = target.width || 400;
+            const srcH = target.height || 200;
             const curRows = target.rows.length;
             const curCols = target.rows[0] ? target.rows[0].cells.length : 0;
             const cellTpl = () => ({ text: '', fill: null, align: null, valign: null });
@@ -470,14 +474,14 @@ export function createActions(store: any) {
                 if (cells.length > cols) cells.length = cols;
             }
             while (target.rows.length < rows) {
-                target.rows.push({ height: Math.round((el.height || 200) / Math.max(1, rows)), cells: new Array(cols).fill(0).map(cellTpl) });
+                target.rows.push({ height: Math.round(srcH / Math.max(1, rows)), cells: new Array(cols).fill(0).map(cellTpl) });
             }
             if (target.rows.length > rows) target.rows.length = rows;
-            const w = (el.width || 400) / Math.max(1, cols);
+            const w = srcW / Math.max(1, cols);
             target.colWidths = new Array(cols).fill(Math.round(w));
-            target.rows.forEach((r: any) => { r.height = Math.round((el.height || 200) / Math.max(1, rows)); });
+            target.rows.forEach((r: any) => { r.height = Math.round(srcH / Math.max(1, rows)); });
             syncTableStyle(target);
-        });
+        }, opts);
     }
 
     function updateElement(id: string, patch: any, opts: any = {}) {

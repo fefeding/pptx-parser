@@ -1037,18 +1037,20 @@ function buildParagraph(ctx: SerializerContext, paragraph: ParagraphSpec, defaul
         }
     } else if (b === true || b === 'bullet' || (b && typeof b === 'object' && (b.type === 'bullet' || b.char))) {
         const char = (b && typeof b === 'object' && b.char) ? b.char : '•';
+        // CT_TextParagraphProperties 是有序 sequence：buClr → buSzPct → buFont → buChar。
+        // 三个限定组顺序写反会让 PowerPoint 忽略符号字体/颜色/尺寸（Wingdings 项目符号尤其明显）。
+        // 项目符号颜色（a:buClr）：显式指定时优先于段落/正文文字色
+        if (b && typeof b === 'object' && b.color) {
+            pPrChildren.push(xmlNode('a:buClr', null, colorNode(b.color)));
+        }
+        if (b && typeof b === 'object' && b.sizePct) {
+            pPrChildren.push(xmlNode('a:buSzPct', { val: Math.round(b.sizePct * 1000) }));
+        }
         // 符号字体（a:buFont）：Wingdings 等符号字体缺了会退化成普通字形。
         // 仅在确实指定了符号字体时才输出；缺省按 OOXML 继承段落字体
         // （早先无条件写死 Arial，既多余又让回读多出 font 字段）
         if (b && typeof b === 'object' && b.font) {
             pPrChildren.push(xmlNode('a:buFont', { typeface: b.font, pitchFamily: '2', charset: '2' }));
-        }
-        if (b && typeof b === 'object' && b.sizePct) {
-            pPrChildren.push(xmlNode('a:buSzPct', { val: Math.round(b.sizePct * 1000) }));
-        }
-        // 项目符号颜色（a:buClr）：显式指定时优先于段落/正文文字色
-        if (b && typeof b === 'object' && b.color) {
-            pPrChildren.push(xmlNode('a:buClr', null, colorNode(b.color)));
         }
         pPrChildren.push(xmlNode('a:buChar', { char }));
     } else {
@@ -1269,6 +1271,15 @@ function buildBlipFillRects(srcRect?: PptxImageSrcRect | null, tile?: PptxImageT
     return rects;
 }
 
+/**
+ * a:lin@ang 单位为 1/60000 度。语义模型里的 angle 是权威值（解析端直接从 OOXML 读回），
+ * 只有未提供 angle 时才按 direction 推导默认方向，否则非 0/45/90 的渐变会在往返中被量化。
+ */
+function linearGradientAngle(g: { angle?: number; direction?: string }): number {
+    if (g.angle != null && Number.isFinite(g.angle)) return Math.round(g.angle * 60000);
+    return (g.direction === 'vertical' ? 90 : g.direction === 'diagonal' ? 45 : 0) * 60000;
+}
+
 /** 构造填充节点（solidFill / gradFill / blipFill / pattFill / noFill）；transparency 写入 a:alpha */
 async function buildFillNode(ctx: SerializerContext, fill: SerializerElement['fill']): Promise<BuilderNode | null> {
     if (fill === undefined) return null; // 未指定填充则继承主题
@@ -1288,7 +1299,7 @@ async function buildFillNode(ctx: SerializerContext, fill: SerializerElement['fi
                 xmlNode('a:gsLst', null, ...stops),
                 xmlNode('a:path', { path: pathPrst }, xmlNode('a:fillToRect', { l: 100000, t: 100000, r: 100000, b: 100000 })));
         }
-        const ang = (g.direction === 'vertical' ? 90 : g.direction === 'diagonal' ? 45 : 0) * 60000;
+        const ang = linearGradientAngle(g);
         return xmlNode('a:gradFill', null, xmlNode('a:gsLst', null, ...stops), xmlNode('a:lin', { ang, scaled: 1 }));
     }
     if ((fill as ShapeFillImage).type === 'image') {
@@ -1820,7 +1831,7 @@ function gradientFillXml(g: PptxGradientFill): string {
         const path = g.gradientPath || 'circle';
         return `<a:gradFill rotWithShape="1">${gsLst}<a:path path="${escapeXml(path)}"><a:fillToRect l="100000" t="100000" r="100000" b="100000"/></a:path></a:gradFill>`;
     }
-    const ang = (g.direction === 'vertical' ? 90 : g.direction === 'diagonal' ? 45 : 0) * 60000;
+    const ang = linearGradientAngle(g);
     return `<a:gradFill>${gsLst}<a:lin ang="${ang}" scaled="1"/></a:gradFill>`;
 }
 
@@ -2025,8 +2036,19 @@ function buildChartXml(el: SerializerElement): { xml: string; workbook: ChartWor
         const f = flagsOf(spec.type);
         return serList.map((s: ChartSeriesSpec, j: number) => {
             const i = offset + j;
-            const tx = `<c:tx><c:strRef><c:f>Sheet1!$A$1</c:f>` +
-                `<c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${escapeXml(s.name || `Series${i + 1}`)}</c:v></c:pt></c:strCache></c:strRef></c:tx>`;
+            // c:tx 的 c:f 必须指向该系列在工作簿表头里的单元格。此前恒写 $A$1（类别表头），
+            // 有缓存时看不出问题；缓存缺失（或 Excel 重算）后系列名会回读成 "Category"。
+            // XY 系（散点/气泡）工作簿表头为每系列 [name,X,Y,(Size)]；类目系为 A=Category、B..=系列；
+            // 股票图表头是 Open/High/Low/Close，没有系列名单元格，用 c:v 字面量避免错引用。
+            const isXY = f.isScatter || f.isBubble;
+            const nameCol = isXY
+                ? colLetter(1 + j * (f.isBubble ? 4 : 3))
+                : colLetter(spec.colBase + j);
+            const seriesName = escapeXml(s.name || `Series${i + 1}`);
+            const tx = f.isStock
+                ? `<c:tx><c:v>${seriesName}</c:v></c:tx>`
+                : `<c:tx><c:strRef><c:f>Sheet1!$${nameCol}$1</c:f>` +
+                  `<c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${seriesName}</c:v></c:pt></c:strCache></c:strRef></c:tx>`;
             let data;
             if (f.isScatter) {
                 data = `<c:xVal>${numRefXml(s.x || [], 'B')}</c:xVal><c:yVal>${numRefXml(s.y || [], 'C')}</c:yVal>`;
@@ -2350,11 +2372,10 @@ function buildTableCell(ctx: SerializerContext, cell: SerializerTableCell, table
         if (b === 'none') tcPrChildren.push(xmlNode(`a:ln${side}`, null, xmlNode('a:noFill')));
         else if (b) tcPrChildren.push(edgeLineXml(side, b));
     }
-    if (cell.fill) {
-        tcPrChildren.push(xmlNode('a:solidFill', xmlNode('a:srgbClr', { val: colorToHex(cell.fill) })));
-    }
     // 对角线边框（a:lnTlToBr / a:lnBlToTr 本身就是 CT_LineProperties：
     // w/cap/cmpd/algn 与 a:solidFill 直接挂在它上面，不能再嵌一层 a:ln，否则 PowerPoint/WPS 会忽略）
+    // CT_TableCellProperties 的 sequence 是 lnL/lnR/lnT/lnB/lnTlToBr/lnBlToTr/cell3D/fill，
+    // 对角线必须在 fill 之前，否则 schema 非法且填充会遮住对角线。
     const diag = cell.borders && cell.borders.diagonal;
     if (diag) {
         const dc = (cell.border && cell.border.color) || '#000000';
@@ -2363,6 +2384,9 @@ function buildTableCell(ctx: SerializerContext, cell: SerializerTableCell, table
             xmlNode('a:solidFill', xmlNode('a:srgbClr', { val: colorToHex(dc) })));
         if (diag === 'tlBr' || diag === 'both') tcPrChildren.push(diagLine('a:lnTlToBr'));
         if (diag === 'blTr' || diag === 'both') tcPrChildren.push(diagLine('a:lnBlToTr'));
+    }
+    if (cell.fill) {
+        tcPrChildren.push(xmlNode('a:solidFill', xmlNode('a:srgbClr', { val: colorToHex(cell.fill) })));
     }
 
     // 单元格内边距：OOXML 中是 a:tcPr 的属性（marL/marR/marT/marB），
@@ -2747,70 +2771,94 @@ function buildDiagramDataModel(nodes: DiagramNode[]): string {
 /**
  * 构建图示布局（layoutN.xml）。
  *
- * layoutDef 的 nodeLst/connLst/ruleLst/algLst 不再是空骨架：按图示类别给出节点类型、
- * 关系、排布方向与算法列表，让 PowerPoint 至少能识别布局意图；实际的像素级重排仍由
- * dsp:drawing 缓存提供，完整 SmartArt 引擎仍需原版 layoutDef 模板 + 真机校验。
+ * 根元素结构与微软原生 layoutDef 一致：title → desc → catLst → sampData → styleData →
+ * clrData → layoutNode。nodeLst/connLst/ruleLst/algLst 并不属于 CT_DiagramDefinition，
+ * 此前挂在根节点会让 PowerPoint 判定部件损坏。算法与方向信息放在 layoutNode/dgm:alg 里，
+ * dgm:param 只用微软原生部件中实际出现过的参数值域。
  */
 function buildDiagramLayout(type: string, seed: number): string {
     const cat = diagramCat(type);
     const uid = diagramUniqueId(seed * 4 + 1);
-    const profiles: Record<string, { alg: string; dir: string; nodes: string[]; conns: string[] }> = {
-        hier: { alg: 'hierChild', dir: 'b', nodes: ['doc', 'node', 'asst'], conns: ['presOf', 'presAssoc', 'presParOf'] },
-        process: { alg: 'snake', dir: 'r', nodes: ['doc', 'node'], conns: ['presOf', 'presAssoc'] },
-        cycle: { alg: 'cycle', dir: 'r', nodes: ['doc', 'node'], conns: ['presOf', 'presAssoc'] },
-        pyra: { alg: 'pyra', dir: 't', nodes: ['doc', 'node'], conns: ['presOf'] },
-        matrix: { alg: 'matrix', dir: 'b', nodes: ['doc', 'node'], conns: ['presOf', 'presAssoc'] },
-        list: { alg: 'lin', dir: 'b', nodes: ['doc', 'node'], conns: ['presOf'] }
+    const profiles: Record<string, { alg: string; dir: string }> = {
+        hier: { alg: 'hierChild', dir: 'b' },
+        process: { alg: 'snake', dir: 'r' },
+        cycle: { alg: 'cycle', dir: 'r' },
+        pyra: { alg: 'pyra', dir: 't' },
+        matrix: { alg: 'matrix', dir: 'b' },
+        list: { alg: 'lin', dir: 'b' }
     };
     const profile = profiles[cat] || profiles.list;
-
-    const nodeDefs = profile.nodes
-        .map((n, i) => `<dgm:node type="${n}" name="N${i}"/>`)
-        .join('');
-    const connDefs = profile.conns
-        .map((c, i) => `<dgm:conn type="${c}" srcName="N${Math.min(i, profile.nodes.length - 1)}" dstName="N${Math.min(i + 1, profile.nodes.length - 1)}"/>`)
-        .join('');
-    const algDefs = [profile.alg, 'tx', 'sp']
-        .map((a) => `<dgm:alg type="${a}"/>`)
-        .join('');
-    const ruleDefs = `<dgm:rule type="pos" val="${profile.dir}"/><dgm:rule type="dir" val="norm"/>`;
+    // 仅使用 examples/Sample_12.pptx 的原生 layoutDef 中出现的参数（值域确定）。
+    const algParams: Record<string, string> = {
+        cycle: '<dgm:param type="stAng" val="0"/><dgm:param type="spanAng" val="360"/>',
+        conn: '<dgm:param type="connRout" val="curve"/><dgm:param type="endSty" val="noArr"/>'
+    };
+    const algXml = (a: string) => `<dgm:alg type="${a}">${algParams[a] || ''}</dgm:alg>`;
+    // sampData/styleData/clrData 各自持有一个最小 dataModel（ptLst → cxnLst → bg → whole）
+    const dataModel = (count: number) => {
+        const pts = Array.from({ length: count }, (_, i) =>
+            `<dgm:pt modelId="${i}"${i === 0 ? ' type="doc"' : ''}/>`).join('');
+        return `<dgm:dataModel><dgm:ptLst>${pts}</dgm:ptLst>` +
+            (count > 1 ? `<dgm:cxnLst><dgm:cxn modelId="${count}" srcId="0" destId="1" srcOrd="0" destOrd="0"/></dgm:cxnLst>` : '<dgm:cxnLst/>') +
+            `<dgm:bg/><dgm:whole/></dgm:dataModel>`;
+    };
 
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n` +
         `<dgm:layoutDef xmlns:dgm="${DGML_NS}" uniqueId="${uid}" minVer="2.0.0.0" ` +
-        `defStyle="urn:microsoft.com/office/officeart/2005/8/diagramStyle" name="${escapeXml(type)}">` +
+        `defStyle="urn:microsoft.com/office/officeart/2005/8/diagramStyle">` +
         `<dgm:title val="${escapeXml(type)}"/><dgm:desc val="pptx-parser generated diagram"/>` +
         `<dgm:catLst><dgm:cat type="${cat}" pri="1000"/></dgm:catLst>` +
-        `<dgm:styleData/><dgm:adjLst><dgm:adj idx="0" val="0.25"/></dgm:adjLst>` +
-        `<dgm:nodeLst>${nodeDefs}</dgm:nodeLst><dgm:connLst>${connDefs}</dgm:connLst><dgm:foreachLst/>` +
-        `<dgm:layoutNode name="ROOT" styleLbl="node"><dgm:alg type="${profile.alg}"/>` +
-        `<dgm:forEach val="__NODE__" refType="begin"><dgm:layoutNode name="NODE" styleLbl="node">` +
-        `<dgm:alg type="tx"/><dgm:shp txBox="1" type="rect"/>` +
-        `<dgm:forEach val="__CHILD__" refType="child">` +
-        `<dgm:layoutNode name="CHILD" styleLbl="node"><dgm:alg type="tx"/><dgm:shp txBox="1" type="rect"/></dgm:layoutNode>` +
-        `</dgm:forEach></dgm:layoutNode></dgm:forEach></dgm:layoutNode>` +
-        `<dgm:qryLst/><dgm:clrData/><dgm:ruleLst>${ruleDefs}</dgm:ruleLst>` +
-        `<dgm:layoutVarLst/><dgm:algLst>${algDefs}</dgm:algLst>` +
-        `</dgm:layoutDef>`;
+        `<dgm:sampData>${dataModel(4)}</dgm:sampData>` +
+        `<dgm:styleData>${dataModel(1)}</dgm:styleData><dgm:clrData>${dataModel(1)}</dgm:clrData>` +
+        `<dgm:layoutNode name="ROOT">${algXml(profile.alg)}` +
+        `<dgm:varLst><dgm:dir/><dgm:resizeHandles val="exact"/></dgm:varLst>` +
+        `<dgm:forEach name="nodes" axis="ch" ptType="node">` +
+        `<dgm:layoutNode name="NODE" styleLbl="node">` +
+        `<dgm:alg type="tx"/><dgm:shp type="rect" txBox="1"/></dgm:layoutNode>` +
+        `</dgm:forEach></dgm:layoutNode>` +
+        `<dgm:extLst/></dgm:layoutDef>`;
 }
 
-/** 构建图示配色（colorsN.xml）：最小 colorsDef */
+/** 样式标签名：layoutDef 的 layoutNode@styleLbl 与 colors/quickStyle 中的 styleLbl 对应 */
+const DIAGRAM_STYLE_LABELS = ['node', 'asst', 'doc', 'conn'];
+const DIAGRAM_ACCENTS = ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'];
+
+/** 构建图示配色（colorsN.xml）：styleLbl 是 colorsDef 的直接子节点，不是 styleLblLst */
 function buildDiagramColors(type: string, seed: number): string {
     const uid = diagramUniqueId(seed * 4 + 2);
+    const styleLbls = DIAGRAM_STYLE_LABELS.map((lbl, i) => {
+        const accent = DIAGRAM_ACCENTS[i % DIAGRAM_ACCENTS.length];
+        return `<dgm:styleLbl name="${lbl}">` +
+            `<dgm:fillClrLst meth="repeat"><a:schemeClr val="${accent}"/></dgm:fillClrLst>` +
+            `<dgm:linClrLst meth="repeat"><a:schemeClr val="${accent}"><a:lumMod val="75000"/></a:schemeClr></dgm:linClrLst>` +
+            `<dgm:effectClrLst/><dgm:txLinClrLst/>` +
+            `<dgm:txFillClrLst meth="repeat"><a:schemeClr val="lt1"/></dgm:txFillClrLst>` +
+            `<dgm:txEffectClrLst/></dgm:styleLbl>`;
+    }).join('');
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n` +
-        `<dgm:colorsDef xmlns:dgm="${DGML_NS}" uniqueId="${uid}" minVer="2.0.0.0" ` +
-        `defStyle="urn:microsoft.com/office/officeart/2005/8/diagramColors" name="${escapeXml(type)} colors">` +
-        `<dgm:title val="${escapeXml(type)} colors"/><dgm:desc val="generated"/>` +
-        `<dgm:catLst/><dgm:varLst/><dgm:styleLblLst/><dgm:sampRagLst/></dgm:colorsDef>`;
+        `<dgm:colorsDef xmlns:dgm="${DGML_NS}" xmlns:a="${A_NS}" uniqueId="${uid}">` +
+        `<dgm:title val=""/><dgm:desc val=""/>` +
+        `<dgm:catLst><dgm:cat type="accent1" pri="1000"/></dgm:catLst>` +
+        `${styleLbls}</dgm:colorsDef>`;
 }
 
-/** 构建图示快速样式（quickStyleN.xml）：最小 quickStyleDef */
+/** 构建图示快速样式（quickStyleN.xml）：根为 dgm:styleDef，styleLbl 内按 a:*Ref 顺序 */
 function buildDiagramQuickStyle(type: string, seed: number): string {
     const uid = diagramUniqueId(seed * 4 + 3);
+    const scene3d = `<dgm:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></dgm:scene3d>`;
+    const styleLbls = DIAGRAM_STYLE_LABELS.map((lbl) => {
+        const idx = 1;
+        return `<dgm:styleLbl name="${lbl}">${scene3d}<dgm:txPr/><dgm:style>` +
+            `<a:lnRef idx="2"><a:scrgbClr r="0" g="0" b="0"/></a:lnRef>` +
+            `<a:fillRef idx="${idx}"><a:scrgbClr r="0" g="0" b="0"/></a:fillRef>` +
+            `<a:effectRef idx="0"><a:scrgbClr r="0" g="0" b="0"/></a:effectRef>` +
+            `<a:fontRef idx="minor"/></dgm:style></dgm:styleLbl>`;
+    }).join('');
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n` +
-        `<dgm:quickStyleDef xmlns:dgm="${DGML_NS}" uniqueId="${uid}" minVer="2.0.0.0" ` +
-        `defStyle="urn:microsoft.com/office/officeart/2005/8/diagramQuickStyle" name="${escapeXml(type)} quick style">` +
-        `<dgm:title val="${escapeXml(type)} quick style"/><dgm:desc val="generated"/>` +
-        `<dgm:catLst/><dgm:varLst/><dgm:styleLblLst/></dgm:quickStyleDef>`;
+        `<dgm:styleDef xmlns:dgm="${DGML_NS}" xmlns:a="${A_NS}" uniqueId="${uid}">` +
+        `<dgm:title val=""/><dgm:desc val=""/>` +
+        `<dgm:catLst><dgm:cat type="simple" pri="10100"/></dgm:catLst>` +
+        `${scene3d}${styleLbls}</dgm:styleDef>`;
 }
 
 /** dsp:drawing (缓存绘图) 命名空间 —— 注意是 microsoft 扩展命名空间，解析端会整体 dsp:→p: 替换 */
@@ -3057,9 +3105,10 @@ function buildDiagramDrawingFromShapes(shapes: DiagramShapeCache[], W: number, H
  * 解析端数据（texts + shapes）：texts 重建 data 部件文本，shapes 重建缓存绘图；
  * 创作端数据（nodes）：走 layoutDiagram 布局。
  *
- * 限制：生成的 layoutDef/colorsDef/quickStyleDef 为结构级最小骨架，可被本解析器 round-trip、
- * 可被 PowerPoint 打开，但 PowerPoint 对 SmartArt 布局引擎校验严格，自定义布局可能不渲染为
- * 完整图示图形。如需保真渲染，应提供完整的标准 layoutDef 模板替换 buildDiagramLayout 等。
+ * 布局部件：layoutDef 带分类算法参数/节点形状定义，colorsDef 与 quickStyleDef 为每个样式标签
+ * 提供完整主题色与样式引用；视觉由 dsp:drawing 缓存保证。已有原件的编辑往返直接复用 __raw 部件。
+ * 剩余边界：新建图示在 PowerPoint 内的「重新布局」是否按预期工作，依赖目标 Office 版本的严格校验，
+ * 需真机验证；本库无法替代微软原版 SmartArt 模板。
  * @param {Object} ctx - 构建上下文
  * @param {Object} el - 图示元素 JSON { type:'diagram', diagramType, nodes? | texts?+shapes? }
  * @returns {Promise<Object>} p:graphicFrame 节点
@@ -3425,8 +3474,8 @@ export async function buildBackground(bg: string | PptxBackground | null | undef
             xmlNode('a:gs', { pos: Math.round((s.position || 0) * 100000) },
                 xmlNode('a:srgbClr', { val: colorToHex(s.color) }))
         );
-        // a:lin@ang 单位为 1/60000 度
-        const ang = (bg.direction === 'vertical' ? 90 : bg.direction === 'diagonal' ? 45 : 0) * 60000;
+        // a:lin@ang 单位为 1/60000 度；angle 优先于 direction（见 linearGradientAngle）
+        const ang = linearGradientAngle(bg);
         bgPrChildren = [
             xmlNode('a:gradFill', null,
                 xmlNode('a:gsLst', null, ...stops),
@@ -3824,8 +3873,10 @@ export async function buildSlideRoot(ctx: SerializerContext, slide: SerializerSl
                 ...elementNodes
             )
         ),
+        // CT_Slide 是有序 sequence：cSld → clrMapOvr → transition → timing → extLst。
+        // clrMapOvr 必须紧跟 cSld，放到 transition/timing 之后会让严格渲染器丢掉切换/动画。
+        xmlNode('p:clrMapOvr', null, xmlNode('a:masterClrMapping')),
         transitionNode,
-        timingNode,
-        xmlNode('p:clrMapOvr', null, xmlNode('a:masterClrMapping'))
+        timingNode
     );
 }

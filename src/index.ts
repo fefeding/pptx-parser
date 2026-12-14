@@ -311,10 +311,9 @@ async function parsePPTXInternal(zip: JSZip, msgQueue: ChartQueueItem[], setting
             fileNameNoExt = nameParts.join(".");
         }
 
-        let slideNumber = 1;
-        if (fileNameNoExt !== "" && fileNameNoPath.includes("slide")) {
-            slideNumber = Number(fileNameNoExt.substring(5));
-        }
+        // 逻辑页码取 sldIdLst 顺序（filesInfo.slides 已重排），不能从文件名反推：
+        // 文件名序号与演示顺序不一致时，按文件名排序会把 sldIdLst 的重排结果还原掉。
+        const slideNumber = i + 1;
 
         // Process slide and get structured data
         const slideData = await processSingleSlideStructured(zip, filename, i, slideSize, msgQueue, settings, chartId, styleTable, defaultTextStyle);
@@ -340,8 +339,7 @@ async function parsePPTXInternal(zip: JSZip, msgQueue: ChartQueueItem[], setting
         });
     }
 
-    // 顺序已由 sldIdLst 决定；此处按文件名序号兜底，保证稳定
-    slides.sort((a, b) => a.slideNum - b.slideNum);
+    // slides 已按 p:sldIdLst 的逻辑顺序收集，不可再按文件名排序（见上方 slideNumber 注释）。
 
     const dateAfter = new Date();
 

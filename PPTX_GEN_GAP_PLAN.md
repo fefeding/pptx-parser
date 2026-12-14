@@ -134,8 +134,9 @@
 - **起点（实现前）**：语义层 `type:'diagram'` 生成 data/layout/colors/quickStyle 四件套（`__raw` 仍支持无损回退）
 - **实现要点**：语义层 `type:'diagram'` 支持简单层级/列表式图示生成
 - **验收**：生成 `diagrams/dataN.xml` + `layoutN.xml` + `colorsN.xml` + `quickStyleN.xml` 及其关系
-- **布局定义（改进后）**：`nodeLst/connLst/ruleLst/algLst` 已按 `hier/process/cycle/pyra/matrix/list` 填充节点类型、关系、排布方向与算法列表（`test/diagram-layout-def.test.ts`）；视觉仍由 `dsp:drawing` 缓存保真。
-- **已知限制**：colorsDef/quickStyleDef 仍是最小骨架，且 `layoutDef` 非微软原版模板；PowerPoint 内的自定义重排仍需原版模板 + 真机校验，不能宣称完整 SmartArt 布局引擎。
+- **布局定义（改进后）**：`layoutDef` 根节点顺序对齐微软原生部件（title/desc/catLst/sampData/styleData/clrData/layoutNode），算法与 `dgm:param` 位于 `layoutNode`，`colorsDef`/`styleDef` 为四类样式标签提供完整主题色与 `a:*Ref` 引用（测试 `test/diagram-layout-def.test.ts`）；视觉仍由 `dsp:drawing` 缓存保真。
+- **当前实现**：`layoutDef` 根节点顺序对齐微软原生部件，算法与 `dgm:param` 位于 `layoutNode`；`colorsDef` / `dgm:styleDef` 为 `node/asst/doc/conn` 四类标签生成主题色列表与 `a:*Ref` 样式引用（测试 `diagram-layout-def.test.ts`）。视觉由 `dsp:drawing` 缓存保证。
+- **剩余边界**：新建图示在 PowerPoint 内「重新布局」的最终表现依赖目标 Office 版本的严格校验，需真机验证；本库不内置微软原版 SmartArt 模板，编辑已有图示时直接复用原件 `__raw` 部件。
 
 ### T17 ✅ 多母版/多版式/占位符
 - **规范**：`slideMaster`/`slideLayout` 多实例、`p:ph`（title/ftr/sldNum/dt）
@@ -164,18 +165,18 @@
 > 请以第 4 列「当前状态」和顶部 T1–T19 的 ✅ 为准。commit 6095c10 补齐了
 > T5（语义级主题 + 多 `themeN.xml`）、T13（真实 preset + 触发/延迟）、T14（`@advTm`/方向/音效）、
 > T17（多母版/多版式/占位符真实生成），本轮又补齐 T14 属性名规范化、T19 解析端字体回读。
-> T16 的 layoutDef 结构列表已补齐；剩余限制是缺少微软原版 SmartArt 模板与真机校验。
+> T16 的 layoutDef/colorsDef/styleDef 结构已按原生部件补齐；剩余仅为 PowerPoint 真机重排表现的环境相关验证。
 
 | 项 | 原标注 | 历史快照（2026-10，已修复） | 当前状态（2026-11 逐项复核） |
 |----|--------|--------------------------|------------------------------|
 | T5 主题色 | ✅ | ⚠️ 仅整串 XML，无语义级 `PptxTheme`、无多 `themeN.xml` | ✅ **已完全实现**：`buildThemeXml` 消费 `{colors,fonts}`；按母版去重写 `theme1..N.xml`，母版 rel 各指向自己的 theme（测试 `master-layout.test.ts` / `editor-roundtrip-theme.test.ts`） |
 | T13 动画 | ✅ | ⚠️ 仅 4 种 preset，其余退化为 fade；无 presetId/触发/延迟 | ✅ **已完全实现**：~30 种 presetId 表，未命中名原样透传（不再收敛 fade）；`presetClass/presetId/presetSubtype` + `trigger`(onClick/withPrev/afterPrev) + `delay` + `repeat` 全部写出，解析端 `parseTiming` 回读（测试 `advanced-ooxml.test.ts`） |
 | T14 切换时序 | ✅ | ⚠️ 仅 `@spd` + 12 子元素，缺 `@advTm`/点击/方向/音效 | ✅ **已完全实现**（本轮修正属性名 + 解析回读）：`@advTm`、`dir`、`p:snd` 早已写出；禁止点击切换的属性名由错误的 `advanceOnClick` 修正为 OOXML 规范的 **`advClick`**（PowerPoint 才认）；解析端新增 `advTm`/`advClick`/`dir` 回读（测试 `transition-roundtrip.test.ts` / `advanced-ooxml.test.ts`） |
-| T16 SmartArt | ✅ | 📝 已知限制：布局四件套空骨架 | ⚠️ **部分改进**：`nodeLst/connLst/ruleLst/algLst` 已按类别填充（测试 `diagram-layout-def.test.ts`）；视觉仍由 `dsp:drawing` 缓存保真，PowerPoint 内重排需原版模板 + 真机校验 |
+| T16 SmartArt | ✅ | 📝 已知限制：布局四件套空骨架 | ✅ **结构已补齐并对齐原生部件**：`layoutDef` 根节点顺序与原生一致、算法参数位于 `layoutNode`；`colorsDef`/`styleDef` 为四类样式标签提供完整主题色与 `a:*Ref`（测试 `diagram-layout-def.test.ts`）；视觉由 `dsp:drawing` 缓存保真。Office 内重排表现需真机验证 |
 | T17 多母版/版式/占位符 | ✅ | ❌ 虚假标注：写死单一空白版式 | ✅ **已完全实现**：多 `slideMasterN.xml` / `slideLayoutN.xml` 真实生成，`slide.layout` 指定版式，`buildPlaceholderSpXml` 写出 `p:ph`（title/ftr/sldNum/dt 等）（测试 `master-layout.test.ts`） |
 | T19 字体嵌入/模板 | ✅ | ⚠️ 仅 custom.xml；字体/`.potx` 0 命中 | ✅ **已完全实现**（本轮补齐解析端）：`ppt/fonts/fontN.fntdata`（16 字节 XOR 混淆）+ `fontTable.xml` + Content-Types override 真实写出；`.potx` 由 `asTemplate` 切 `template.main+xml`；解析端 `buildStandardDocument` 回读 `fontTable.xml` + `fntdata` 并解混淆挂到 `doc.fonts`（测试 `embedded-font-roundtrip.test.ts`） |
 
-> **当前结论**：T1–T19 均已实现并测试；T16 的布局定义结构已补齐，但完整 SmartArt 引擎（原版模板 + 真机重排）仍属已知限制。T14 曾误用属性名、T19 解析端曾不回读，均于本轮修复。
+> **当前结论**：T1–T19 均已实现并测试；T16 的布局/配色/快速样式三部件结构已按原生部件补齐并测试，剩余仅为 PowerPoint 真机重排表现的环境相关验证。T14 曾误用属性名、T19 解析端曾不回读，均于本轮修复。
 
 ### 本次已修复 / 新增（commit 6095c10）
 
@@ -196,7 +197,7 @@
 
 ### 原「剩余已知限制」核对结果（2026-11 逐项审计 + 补齐）
 
-> 原清单多数项在 commit 6095c10 及本轮已真实实现。下表为核对后的实际状态；仍属限制的仅 SmartArt 完整布局引擎（需标准 layoutDef 模板 + PowerPoint 实测，保留为已知限制）。
+> 原清单多数项在 commit 6095c10 及本轮已真实实现。下表为核对后的实际状态；SmartArt 生成端三部件结构已补齐，剩余为 PowerPoint 真机重排表现验证。
 
 | 原列项 | 现状 | 依据 |
 |---|---|---|
@@ -211,7 +212,7 @@
 | 备注进 HTML | ✅ 本轮补齐 | `pptxToHtml` 渲染 `.pptx-notes`（默认隐藏）+ section 上的 `data-notes`，跳过页码/日期占位符；语义层 `slide.notes` 早已有 |
 | `.potx` 模板输出 | ✅ 本轮补齐 | `jsonToPptx(..., { asTemplate: true })` / `PPTXComposer.save({ asTemplate: true })` 把 presentation.xml 的 ContentType 切换为 `template.main+xml` |
 | PDF 直排 chart/diagram/video | ✅ 本轮补齐 | 图表按首个数值系列画柱条、图示还原 `drawingN.xml` 缓存形状、视频画海报或占位框（测试 `pdf-special-elements.test.ts`） |
-| SmartArt 完整布局引擎（T16） | ⚠️ 部分改进 | `nodeLst/connLst/ruleLst/algLst` 已按图示类别填充；缓存绘图 `dsp:drawing` 保证视觉，PowerPoint 内重排仍需原版 layoutDef 模板并经真机校验 |
+| SmartArt 完整布局引擎（T16） | ✅ 结构补齐 | `layoutDef` 根节点顺序与算法参数按原生部件生成，colorsDef/styleDef 四类标签完整；`dsp:drawing` 保证视觉；Office 内重排表现需真机验证 |
 
 本轮新增回归测试：`test/notes-html.test.ts`、`test/radial-gradient.test.ts`、`test/group-fill.test.ts`、`test/potx-template.test.ts`、`test/convert-registry.test.ts`、`test/parser-api-edge.test.ts`、`test/diagram-layout-def.test.ts`、`test/pdf-special-elements.test.ts`、`test/compat-libreoffice.test.ts`（全量 57 文件 / 329 用例，312 通过、17 因缺少私有样例素材跳过）。
 

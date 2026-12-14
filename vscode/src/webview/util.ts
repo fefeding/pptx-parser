@@ -34,3 +34,13 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 }
 
 export const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
+
+/**
+ * 不区分大小写地替换文本（与查找框的 toLowerCase().indexOf 语义一致），并转义正则元字符。
+ */
+export function replaceAllText(text: string, query: string, replacement: string): string {
+  if (!query) return text;
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // 用函数形式：替换串里的 $& / $1 等应原样写入，不能被当成正则替换模式解释。
+  return text.replace(new RegExp(escaped, 'gi'), () => replacement);
+}

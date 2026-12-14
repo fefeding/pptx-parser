@@ -2124,7 +2124,7 @@ declare function createActions(store: any): {
     applyTextStyleSel: (patch: any, opts?: any) => void;
     setBackgroundImage: (data: any) => void;
     setElementGeo: (id: string, geo: any) => void;
-    resizeTable: (el: any, rows: number, cols: number) => void;
+    resizeTable: (el: any, rows: number, cols: number, opts?: any) => void;
     updateElement: (id: string, patch: any, opts?: any) => void;
     findInDoc: (doc: any, id: string, slideIndex?: number | undefined) => any;
     setTransition: (trans: any) => void;

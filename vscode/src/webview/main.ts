@@ -11,7 +11,7 @@
 // document and syncs the result, so the host can save without understanding the model.
 import JSZip from 'jszip';
 import { CSS } from './style';
-import { h, clamp } from './util';
+import { h, clamp, replaceAllText } from './util';
 import { t, data, setLocale, kbd } from './i18n';
 import { openMenu, openMenuAt, popupKeydown, MenuItem } from './menu';
 import { createRibbon, RibbonState, readStore, writeStore } from './ribbon';
@@ -204,12 +204,16 @@ const state: {
   syncing: false
 };
 
+/** init 代次：异步 enterEditMode 期间若又收到 init，旧的一轮不得提交 store.setDoc。 */
+let initSeq = 0;
+
 // ---------- DOM references ----------
 let root!: HTMLElement;
 let ribbonHost!: HTMLElement;
 let ribbon!: { root: HTMLElement; sync(s: RibbonState): void };
 let slideListEl!: HTMLElement;
 let stageEl!: HTMLElement;
+let renderErrorEl!: HTMLElement;
 let stageInnerEl!: HTMLElement;
 let slideHostEl!: HTMLElement;
 let overlayEl!: HTMLElement;
@@ -296,12 +300,24 @@ function toast(message: string, kind: 'info' | 'warn' | 'error' = 'info') {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (toastEl.className = 'toast'), 2600);
 }
+/** 画布上的持久错误条：解析失败后 toast 会消失，用户仍需要知道为何是空白页。 */
+function showRenderError(message: string) {
+  renderErrorEl.textContent = message;
+  renderErrorEl.style.display = 'block';
+}
+function clearRenderError() {
+  renderErrorEl.style.display = 'none';
+  renderErrorEl.textContent = '';
+}
 function debounce(fn: (...a: any[]) => void, ms: number) {
   let t: any;
-  return (...a: any[]) => {
+  const wrapped = (...a: any[]) => {
     clearTimeout(t);
     t = setTimeout(() => fn(...a), ms);
   };
+  /** 取消尚未触发的调用（保存握手必须排空，否则保存后防抖会把 dirty 重新置回 true） */
+  wrapped.cancel = () => { clearTimeout(t); t = undefined; };
+  return wrapped;
 }
 // base64 编解码由主库 base64ToBytes / bytesToBase64 提供（双端可用，含空格清理与 Buffer 兜底）。
 
@@ -407,6 +423,13 @@ function buildLayout() {
   gridEl = h('div', { class: 'grid-overlay' });
   stageInnerEl = h('div', { class: 'stage-inner' }, [slideHostEl, gridEl, overlayEl]);
   stageEl = h('div', { class: 'stage' }, [stageInnerEl]);
+  // 解析失败时 toast 会消失，留一个持久错误条说明画布为何为空。
+  renderErrorEl = h('div', {
+    class: 'render-error',
+    style: 'display:none;position:absolute;top:20px;left:50%;transform:translateX(-50%);z-index:30;max-width:90%;padding:10px 14px;border-radius:6px;' +
+      'background:var(--vscode-inputValidation-errorBackground);color:var(--vscode-inputValidation-errorForeground);border:1px solid var(--vscode-inputValidation-errorBorder)'
+  });
+  stageEl.append(renderErrorEl);
   const scroll = h('div', { class: 'canvas-scroll', id: 'canvasScroll' }, [stageEl]);
   // Ctrl/Cmd + wheel zooms the canvas (plain wheel still scrolls)
   scroll.addEventListener(
@@ -1075,10 +1098,17 @@ function ensureGlobalStyles(css: string | undefined): void {
 
 async function renderPreview(): Promise<void> {
   const bytes = state.latest;
-  if (!bytes || !bytes.length) return;
+  if (!bytes || !bytes.length) {
+    showRenderError(t('error.emptyPptx'));
+    return;
+  }
   if (await pptxHasCharts(bytes)) await ensureChartLibs();
   const result = await pptxToHtml(bytes, PARSE_OPTS);
-  if (!result) return;
+  if (!result) {
+    showRenderError(t('error.emptyPptx'));
+    return;
+  }
+  clearRenderError();
   ensureGlobalStyles(result.styles?.global);
   state.preview = {
     slides: result.slides.map((s: any) => s.html),
@@ -1096,16 +1126,18 @@ async function renderPreview(): Promise<void> {
 }
 
 // ---------- Edit pipeline (editor document -> DOM) ----------
-async function enterEditMode(): Promise<void> {
+async function enterEditMode(expectedSeq?: number): Promise<void> {
   const bytes = state.latest;
   if (!bytes || !bytes.length) return;
   // Model rendering uses the same ECharts renderer as preview. Editing can also insert
   // charts, so load the libs up front only when the document already contains them.
   if (await pptxHasCharts(bytes)) await ensureChartLibs();
+  if (expectedSeq != null && expectedSeq !== initSeq) return;
   // 动画由 parser 精确保真（p:spTgt@spid ↔ p:cNvPr@id 映射），重新解析即可还原，
   // 不再需要按元素「位置」猜测并在找不到时退回第一个元素的备份逻辑——那正是动画
   // 错绑到未设置元素上的原因。
   const standard = await pptxToStandard(bytes, PARSE_OPTS);
+  if (expectedSeq != null && expectedSeq !== initSeq) return;
   const doc = docFromPptx(standard, { fileName: state.title });
   store.setDoc(doc, { noHistory: true });
   store.setSlide(state.current);
@@ -1164,6 +1196,36 @@ async function syncBytes(dirty: boolean): Promise<void> {
   }
 }
 const syncSoon = debounce(() => syncBytes(store.canUndo()), 350);
+
+/**
+ * Ctrl+S 的保存握手：先把 contenteditable 中的文本写回模型，再序列化，并等待
+ * syncBytes 排队中的那一轮也完成后才应答。不能让宿主被第一条 in-flight sync 释放，
+ * 否则保存的是编辑发生之前的字节。
+ */
+async function flushForSave(): Promise<void> {
+  try {
+    if (state.mode !== 'edit') {
+      post({ type: 'flushDone' });
+      return;
+    }
+    // 取消编辑触发的防抖：否则保存完成后它仍会发一条 dirty:true 的 sync，标题栏又变回未保存。
+    syncSoon.cancel();
+    if (store.editingId) commitEditing(); // 内部会 syncSoon() 再排一次，随后一并取消
+    syncSoon.cancel();
+    await syncBytes(store.canUndo());
+    for (let i = 0; i < 200 && (state.syncing || syncQueued); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    if (state.syncing || syncQueued) {
+      // 队列没排空就绝不释放握手，避免宿主写入尚未同步的字节（宿主会在 2s 后自行超时）。
+      post({ type: 'syncError', message: t('toast.serializeFailed', 'sync queue did not drain') });
+      return;
+    }
+    post({ type: 'flushDone' });
+  } catch (e: any) {
+    post({ type: 'syncError', message: t('toast.serializeFailed', e?.message || String(e)) });
+  }
+}
 
 /** Run a store action and refresh everything that depends on the model. */
 function runAction(fn: () => void, opts: { skipSync?: boolean } = {}) {
@@ -1278,17 +1340,26 @@ async function setMode(next: EditorMode) {
   await applyMode();
 }
 
-async function applyMode() {
+async function applyMode(expectedSeq?: number) {
+  clearRenderError(); // 进入编辑模式或重新初始化时清掉上一次解析失败留下的错误条
   root.className = 'app mode-' + state.mode;
   const editing = state.mode === 'edit';
   overlayEl.innerHTML = '';
 
   if (editing) {
-    await enterEditMode();
+    await enterEditMode(expectedSeq);
     return;
   }
-  // Leaving edit mode: flush the edited bytes first, then render them faithfully
-  if (store.canUndo()) await syncBytes(true);
+  // Leaving edit mode: 先把仍停留在 contenteditable DOM 里的文本写回模型，再序列化。
+  // 此前只 commit 播放路径（startPresent），标题栏切模式会让 250ms 防抖窗口内的文字丢失。
+  // 但 init/revert 携带的是宿主刚读出的新字节（expectedSeq 非空），此时旧模型与旧撤销栈
+  // 都属于上一份文档，绝不能 commit/sync 覆盖它们；只有用户主动切模式（expectedSeq == null）才 flush。
+  if (expectedSeq == null) {
+    if (store.editingId) commitEditing();
+    // Flush the edited bytes first, then render them faithfully
+    if (store.canUndo()) await syncBytes(true);
+  }
+  if (expectedSeq != null && expectedSeq !== initSeq) return;
   // disposeAllCharts only clears the model-renderer registry; also release the
   // chartRenderer instances left behind by the preview canvas.
   disposeStaleCharts();
@@ -1297,6 +1368,7 @@ async function applyMode() {
     await renderPreview();
   } catch (e: any) {
     toast(t('toast.renderFailed', e?.message || String(e)), 'error');
+    showRenderError(t('toast.renderFailed', e?.message || String(e)));
   }
 }
 
@@ -2368,7 +2440,7 @@ function editTable(id: string) {
   const slideIndex = store.slideIndex;
   openTableDialog(el, {
     update: (patch: any) => runAction(() => actions.updateElement(id, patch, { slideIndex })),
-    resize: (rows: number, cols: number) => runAction(() => actions.resizeTable(el, rows, cols)),
+    resize: (rows: number, cols: number) => runAction(() => actions.resizeTable(el, rows, cols, { slideIndex })),
     reopen: () => editTable(id)
   });
 }
@@ -2544,7 +2616,8 @@ function gotoFind(dir: number): void {
 
 function replaceFind(all: boolean): void {
   if (state.mode !== 'edit') return;
-  const q = findInput.value;
+  // runFind 用去空格 + 小写匹配，替换必须同语义（replaceAllText 内部用 gi 正则）。
+  const q = findInput.value.trim();
   if (!q) return;
   const targets = all ? findHits.slice() : findHits.slice(findIndex, findIndex + 1);
   if (!targets.length) return;
@@ -2553,7 +2626,7 @@ function replaceFind(all: boolean): void {
       const el = actions.findInDoc(doc, hit.elId);
       if (!el) continue;
       const replaceIn = (node: any) => {
-        if (typeof node?.text === 'string') node.text = node.text.split(q).join(replaceInput.value);
+        if (typeof node?.text === 'string') node.text = replaceAllText(node.text, q, replaceInput.value);
       };
       replaceIn(el);
       for (const p of el.paragraphs || []) for (const run of p.runs || []) replaceIn(run);
@@ -3188,11 +3261,14 @@ function renderSlideInspector(slide: any) {
 
   const notes = h('textarea', { placeholder: t('insp.notesPlaceholder') }, [slide?.notes || '']);
   notes.addEventListener('focus', () => (state.editingText = true));
-  notes.addEventListener('blur', () => (state.editingText = false));
-  notes.addEventListener(
-    'input',
-    debounce(() => runAction(() => actions.setNotes(notes.value), { skipSync: true }), 400)
-  );
+  // 备注必须进 host：此前 input 用 skipSync:true 绕过唯一同步路径，输入后直接关闭编辑器
+  // 既没有 dirty 提示也不会写盘。blur 时补一次同步，避免 400ms 防抖窗口内关闭丢字。
+  const commitNotes = debounce(() => runAction(() => actions.setNotes(notes.value)), 400);
+  notes.addEventListener('input', commitNotes);
+  notes.addEventListener('blur', () => {
+    state.editingText = false;
+    runAction(() => actions.setNotes(notes.value));
+  });
   inspectorEl.append(h('div', { class: 'field', style: 'align-items:flex-start' }, [h('label', {}, [t('insp.notes')]), notes]));
 
   // ---- Animations on this slide ----
@@ -4705,10 +4781,13 @@ function applyEntranceAnimations(layer: HTMLElement, slide: any): void {
   if (!anims.length) return;
   let cum = 0;
   for (const a of anims) {
-    const targetId = String(a.target ?? '').replace(/"/g, '\\"');
-    // 编辑模式用 data-id（编辑器元素 id），预览模式用 _id（OOXML spid）
+    const targetId = String(a.target ?? '');
+    // 编辑模式用 data-id（编辑器元素 id），预览模式用 _id（OOXML spid）。
+    // 直接比较属性值而不是拼 CSS 选择器：id 含 ]、\ 等字符时 querySelector 会抛 SyntaxError，
+    // 让整页动画初始化中断。
     const node = targetId
-      ? (layer.querySelector(`[data-id="${targetId}"], [_id="${targetId}"]`) as HTMLElement | null)
+      ? (Array.from(layer.querySelectorAll<HTMLElement>('[data-id], [_id]'))
+          .find((n) => n.dataset.id === targetId || n.getAttribute('_id') === targetId) ?? null)
       : null;
     if (!node) continue;
     const kf = entranceKeyframes(a);
@@ -4975,9 +5054,11 @@ window.addEventListener('message', async (event: MessageEvent<HostToWebview>) =>
         if (msg.locale && setLocale(msg.locale)) applyLocale();
         applyViewerConfig(msg.config);
         state.version++;
+        const seq = ++initSeq;
         // applyMode() already renders the preview (or enters edit mode). Rendering here
         // as well parsed every PPTX twice on every open.
-        await applyMode();
+        await applyMode(seq);
+        if (seq !== initSeq) break; // 已被更新的 init 取代，不要刷新旧状态
         syncChrome();
         break;
       }
@@ -4993,10 +5074,8 @@ window.addEventListener('message', async (event: MessageEvent<HostToWebview>) =>
         break;
       }
       case 'flush':
-        // 保存前立即把挂起的编辑序列化，避免 Ctrl+S 抢在 350ms 防抖 / 异步序列化之前。
-        // syncBytes 会发出 `sync`，宿主的保存等待由那条消息释放。
-        if (state.mode === 'edit') void syncBytes(store.canUndo());
-        else post({ type: 'flushDone' });
+        // 保存前立即把挂起的编辑序列化；握手由 flushDone 释放（见 flushForSave）。
+        void flushForSave();
         break;
       case 'saved':
         state.dirty = false;
@@ -5018,6 +5097,7 @@ window.addEventListener('message', async (event: MessageEvent<HostToWebview>) =>
   } catch (e: any) {
     console.error('[pptx-webview] Message failed:', e);
     toast(t('toast.renderFailed', e?.message || String(e)), 'error');
+    showRenderError(t('toast.renderFailed', e?.message || String(e)));
   }
 });
 

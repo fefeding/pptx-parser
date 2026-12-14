@@ -146,7 +146,12 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
     });
 
     const send = (msg: HostToWebview) => webviewPanel.webview.postMessage(msg);
-    const sendInit = async () => {
+    // 首次发送与 webview 的 ready 响应都会触发 sendInit；这一对只发一次，避免二次解析/重置编辑态。
+    // 但 revert / 外部文件变更必须强制重发，否则 webview 仍持有编辑中的字节，下一次保存会把编辑写回去。
+    let initSent = false;
+    const sendInit = async (force = false) => {
+      if (initSent && !force) return;
+      initSent = true;
       const s = document.snapshot();
       send({
         type: 'init',
@@ -170,7 +175,7 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
       send({ type: 'saved' });
     });
     document.onDidRevert(() => {
-      void sendInit();
+      void sendInit(true);
       send({ type: 'reverted' });
     });
 
@@ -189,7 +194,8 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
           case 'sync':
             document.setBytes(message.bytes);
             document.setDirty(message.dirty);
-            this.resolveFlush(webviewPanel, true);
+            // 不在此释放保存握手：syncBytes 若正在序列化会把新编辑排队，
+            // 第一条 sync 携带的是旧快照。握手只认 webview 排空队列后的 flushDone。
             break;
           case 'flushDone':
             this.resolveFlush(webviewPanel, true);
@@ -238,7 +244,7 @@ class PptxEditorProvider implements vscode.CustomEditorProvider<PptxCustomDocume
             break;
           case 'revert':
             await document.revert();
-            await sendInit();
+            await sendInit(true);
             send({ type: 'info', kind: 'info', message: loc('extension.reloaded', 'Reloaded') });
             break;
           case 'error':

@@ -1,5 +1,5 @@
 /**
- * @fefeding/ppt-parser v1.0.36
+ * @fefeding/ppt-parser v1.0.37
  * PPTX文件解析与序列化核心库，纯TS编写，支持解析PPTX为JSON结构、JSON序列化为标准PPTX文件，无框架依赖
  * MIT License
  */
@@ -14795,6 +14795,305 @@ const PPTXShapeUtils = (function () {
     }
 })();
 
+function asArray$1(v) {
+    return v === undefined || v === null ? [] : (Array.isArray(v) ? v : [v]);
+}
+function textOf(node) {
+    if (node === undefined || node === null)
+        return undefined;
+    if (typeof node === 'string' || typeof node === 'number')
+        return String(node);
+    if (typeof node.innerText === 'string')
+        return node.innerText;
+    if (typeof node.text === 'string')
+        return node.text;
+    if (typeof node['c:v'] !== 'undefined')
+        return textOf(node['c:v']);
+    if (typeof node['v'] !== 'undefined')
+        return textOf(node['v']);
+    return undefined;
+}
+function collectText(node) {
+    if (node === undefined || node === null)
+        return '';
+    if (typeof node === 'string')
+        return node;
+    if (Array.isArray(node))
+        return node.map(collectText).join('');
+    let out = '';
+    for (const key of Object.keys(node)) {
+        if (key === 'attrs' || key === 'pos' || key === 'order' || key === 'innerText')
+            continue;
+        if (key === 't' || key === 'c:t')
+            out += textOf(node[key]) ?? '';
+        else
+            out += collectText(node[key]);
+    }
+    return out;
+}
+function resolveZipPath(basePart, target) {
+    if (!target)
+        return '';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(target))
+        return target;
+    const stack = target.startsWith('/') ? [] : basePart.split('/').slice(0, -1);
+    for (const seg of target.replace(/^\/+/, '').split('/')) {
+        if (!seg || seg === '.')
+            continue;
+        if (seg === '..')
+            stack.pop();
+        else
+            stack.push(seg);
+    }
+    return stack.join('/');
+}
+function rootNode(xml, tag) {
+    if (!xml)
+        return undefined;
+    if (xml[tag])
+        return xml[tag];
+    const queue = [xml];
+    const seen = new Set();
+    while (queue.length) {
+        const cur = queue.shift();
+        if (!cur || typeof cur !== 'object' || seen.has(cur))
+            continue;
+        seen.add(cur);
+        if (cur[tag])
+            return cur[tag];
+        for (const key of Object.keys(cur)) {
+            if (key === 'attrs' || key === 'pos')
+                continue;
+            const v = cur[key];
+            if (v && typeof v === 'object')
+                queue.push(v);
+        }
+    }
+    return undefined;
+}
+function attr(node, name) {
+    const raw = node && node.attrs ? node.attrs[name] : undefined;
+    return raw === undefined ? undefined : String(raw);
+}
+async function findWorkbookPart(zip, chartPart, chartXml) {
+    const dir = chartPart.replace(/[^/]+$/, '');
+    const name = chartPart.split('/').pop() || '';
+    const relsPath = `${dir}_rels/${name}.rels`;
+    const relsXml = await PPTXXmlUtils.readXmlFile(zip, relsPath);
+    const relationships = asArray$1(rootNode(relsXml, 'Relationships')?.Relationship);
+    const externalId = attr(rootNode(chartXml, 'c:chartSpace')?.['c:externalData'], 'r:id');
+    for (const rel of relationships) {
+        const id = attr(rel, 'Id');
+        const target = attr(rel, 'Target') || '';
+        if (externalId && id === externalId)
+            return resolveZipPath(chartPart, target);
+    }
+    for (const rel of relationships) {
+        const type = attr(rel, 'Type') || '';
+        const target = attr(rel, 'Target') || '';
+        if (/oleObject/i.test(type) && /\.xlsx$/i.test(target))
+            return resolveZipPath(chartPart, target);
+    }
+    return undefined;
+}
+async function readWorkbook(zip, part) {
+    const file = zip.file(part);
+    if (!file)
+        return undefined;
+    let wbZip;
+    try {
+        wbZip = await JSZip.loadAsync(await file.async('uint8array'));
+    }
+    catch {
+        return undefined;
+    }
+    const sstXml = await PPTXXmlUtils.readXmlFile(wbZip, 'xl/sharedStrings.xml');
+    const sharedStrings = asArray$1(rootNode(sstXml, 'sst')?.si).map(collectText);
+    const wbXml = await PPTXXmlUtils.readXmlFile(wbZip, 'xl/workbook.xml');
+    const sheetsNode = rootNode(wbXml, 'workbook')?.sheets;
+    const relsXml = await PPTXXmlUtils.readXmlFile(wbZip, 'xl/_rels/workbook.xml.rels');
+    const relMap = {};
+    for (const rel of asArray$1(rootNode(relsXml, 'Relationships')?.Relationship)) {
+        const id = attr(rel, 'Id');
+        const target = attr(rel, 'Target');
+        if (id && target)
+            relMap[id] = resolveZipPath('xl/workbook.xml', target);
+    }
+    const out = {};
+    const sheets = asArray$1(sheetsNode?.sheet);
+    if (!sheets.length)
+        return undefined;
+    for (const sheet of sheets) {
+        const name = attr(sheet, 'name') || 'Sheet1';
+        const rid = attr(sheet, 'r:id') || attr(sheet, 'id') || '';
+        const sheetPart = relMap[rid] || 'xl/worksheets/sheet1.xml';
+        const sheetXml = await PPTXXmlUtils.readXmlFile(wbZip, sheetPart);
+        const cells = {};
+        for (const row of asArray$1(rootNode(sheetXml, 'worksheet')?.sheetData?.row)) {
+            for (const cell of asArray$1(row?.c)) {
+                const ref = attr(cell, 'r');
+                if (!ref)
+                    continue;
+                const type = attr(cell, 't');
+                let value;
+                if (type === 's') {
+                    const idx = Number(textOf(cell?.v));
+                    value = sharedStrings[idx];
+                }
+                else if (type === 'inlineStr') {
+                    value = collectText(cell?.is);
+                }
+                else {
+                    const raw = textOf(cell?.v);
+                    if (raw !== undefined && raw !== '') {
+                        const n = Number(raw);
+                        value = type === 'str' || type === 'e' || !Number.isFinite(n) ? raw : n;
+                    }
+                }
+                if (value !== undefined)
+                    cells[ref] = value;
+            }
+        }
+        out[name] = cells;
+    }
+    return Object.keys(out).length ? out : undefined;
+}
+function colToIndex(col) {
+    let n = 0;
+    for (const ch of col.toUpperCase())
+        n = n * 26 + (ch.charCodeAt(0) - 64);
+    return n;
+}
+function indexToCol(index) {
+    let n = index, s = '';
+    while (n > 0) {
+        const rem = (n - 1) % 26;
+        s = String.fromCharCode(65 + rem) + s;
+        n = Math.floor((n - 1) / 26);
+    }
+    return s;
+}
+function resolveFormula(formula, wb) {
+    const f = String(formula || '').trim().replace(/^=/, '');
+    if (!f)
+        return [];
+    let sheetName;
+    let refs = f;
+    const quoted = f.match(/^'((?:[^']|'')+)'!([\s\S]+)$/);
+    const plain = f.match(/^([^'!,]+)!([\s\S]+)$/);
+    if (quoted) {
+        sheetName = quoted[1].replace(/''/g, "'");
+        refs = quoted[2];
+    }
+    else if (plain) {
+        sheetName = plain[1];
+        refs = plain[2];
+    }
+    const cells = wb[sheetName || Object.keys(wb)[0]];
+    if (!cells)
+        return [];
+    const out = [];
+    for (const ref of refs.split(',')) {
+        const m = ref.trim().match(/^\$?([A-Za-z]+)\$?(\d+)(?::\$?([A-Za-z]+)\$?(\d+))?$/);
+        if (!m)
+            continue;
+        const c1 = colToIndex(m[1]);
+        const c2 = colToIndex(m[3] || m[1]);
+        const r1 = Number(m[2]);
+        const r2 = Number(m[4] || m[2]);
+        for (let r = r1; r <= r2; r++) {
+            for (let c = c1; c <= c2; c++) {
+                out.push(cells[`${indexToCol(c)}${r}`]);
+            }
+        }
+    }
+    return out;
+}
+function buildCache(values, numeric) {
+    const pts = values
+        .map((v, idx) => ({
+        attrs: { idx: String(idx) },
+        'c:v': v === undefined ? '' : numeric
+            ? (Number.isFinite(Number(v)) ? String(Number(v)) : '')
+            : String(v)
+    }))
+        .filter((p) => p['c:v'] !== '');
+    const cache = { 'c:ptCount': { attrs: { val: String(pts.length) } }, 'c:pt': pts };
+    if (numeric) {
+        return { 'c:fmtCode': 'General', ...cache };
+    }
+    return cache;
+}
+function hydrateNode(node, wb) {
+    if (!node || typeof node !== 'object')
+        return;
+    for (const key of Object.keys(node)) {
+        if (key === 'attrs' || key === 'pos' || key === 'innerText')
+            continue;
+        const child = node[key];
+        if (key === 'c:numRef' || key === 'c:strRef') {
+            const numeric = key === 'c:numRef';
+            const cacheKey = numeric ? 'c:numCache' : 'c:strCache';
+            if (child && !child[cacheKey]) {
+                const formula = textOf(child['c:f']);
+                if (formula) {
+                    const values = resolveFormula(formula, wb);
+                    if (values.length)
+                        child[cacheKey] = buildCache(values, numeric);
+                }
+            }
+        }
+        for (const item of asArray$1(child))
+            hydrateNode(item, wb);
+    }
+}
+function needsHydration(node) {
+    if (!node || typeof node !== 'object')
+        return false;
+    for (const key of Object.keys(node)) {
+        if (key === 'attrs' || key === 'pos' || key === 'innerText')
+            continue;
+        const child = node[key];
+        if (key === 'c:numRef' || key === 'c:strRef') {
+            const cacheKey = key === 'c:numRef' ? 'c:numCache' : 'c:strCache';
+            if (child && !child[cacheKey] && textOf(child['c:f']))
+                return true;
+        }
+        for (const item of asArray$1(child))
+            if (needsHydration(item))
+                return true;
+    }
+    return false;
+}
+const workbookCache = new WeakMap();
+async function hydrateChartCaches(zip, chartPart, chartXml) {
+    if (!chartXml || !zip || !chartPart || !needsHydration(chartXml))
+        return false;
+    try {
+        let byPart = workbookCache.get(zip);
+        if (!byPart) {
+            byPart = new Map();
+            workbookCache.set(zip, byPart);
+        }
+        let pending = byPart.get(chartPart);
+        if (!pending) {
+            pending = (async () => {
+                const part = await findWorkbookPart(zip, chartPart, chartXml);
+                return part ? readWorkbook(zip, part) : undefined;
+            })();
+            byPart.set(chartPart, pending);
+        }
+        const wb = await pending;
+        if (!wb)
+            return false;
+        hydrateNode(chartXml, wb);
+        return true;
+    }
+    catch {
+        return false;
+    }
+}
+
 async function genChart(node, warpObj, parentNode) {
     const order = node["attrs"]["order"];
     let xfrmNode = PPTXXmlUtils.getTextByPathList(node, ["a:xfrm"]) ||
@@ -14835,6 +15134,7 @@ async function genChart(node, warpObj, parentNode) {
     const rid = node["a:graphic"]["a:graphicData"]["c:chart"]["attrs"]["r:id"];
     const refName = warpObj["slideResObj"][rid]["target"];
     const content = await PPTXXmlUtils.readXmlFile(warpObj["zip"], refName);
+    await hydrateChartCaches(warpObj["zip"], refName, content);
     if (!content) {
         return result;
     }
@@ -15082,6 +15382,7 @@ async function extractChartsFromSlide(slideData, zip) {
         if (!target)
             continue;
         const content = await PPTXXmlUtils.readXmlFile(zip, target);
+        await hydrateChartCaches(zip, target, content);
         const chartSpace = content && PPTXXmlUtils.getTextByPathList(content, ["c:chartSpace"]);
         if (!chartSpace)
             continue;
@@ -16759,14 +17060,14 @@ function buildParagraph(ctx, paragraph, defaults) {
     }
     else if (b === true || b === 'bullet' || (b && typeof b === 'object' && (b.type === 'bullet' || b.char))) {
         const char = (b && typeof b === 'object' && b.char) ? b.char : '•';
-        if (b && typeof b === 'object' && b.font) {
-            pPrChildren.push(xmlNode('a:buFont', { typeface: b.font, pitchFamily: '2', charset: '2' }));
+        if (b && typeof b === 'object' && b.color) {
+            pPrChildren.push(xmlNode('a:buClr', null, colorNode(b.color)));
         }
         if (b && typeof b === 'object' && b.sizePct) {
             pPrChildren.push(xmlNode('a:buSzPct', { val: Math.round(b.sizePct * 1000) }));
         }
-        if (b && typeof b === 'object' && b.color) {
-            pPrChildren.push(xmlNode('a:buClr', null, colorNode(b.color)));
+        if (b && typeof b === 'object' && b.font) {
+            pPrChildren.push(xmlNode('a:buFont', { typeface: b.font, pitchFamily: '2', charset: '2' }));
         }
         pPrChildren.push(xmlNode('a:buChar', { char }));
     }
@@ -16936,6 +17237,11 @@ function buildBlipFillRects(srcRect, tile) {
         : xmlNode('a:stretch', null, xmlNode('a:fillRect')));
     return rects;
 }
+function linearGradientAngle(g) {
+    if (g.angle != null && Number.isFinite(g.angle))
+        return Math.round(g.angle * 60000);
+    return (g.direction === 'vertical' ? 90 : g.direction === 'diagonal' ? 45 : 0) * 60000;
+}
 async function buildFillNode(ctx, fill) {
     if (fill === undefined)
         return null;
@@ -16952,7 +17258,7 @@ async function buildFillNode(ctx, fill) {
             const pathPrst = g.gradientPath || 'circle';
             return xmlNode('a:gradFill', { rotWithShape: 1 }, xmlNode('a:gsLst', null, ...stops), xmlNode('a:path', { path: pathPrst }, xmlNode('a:fillToRect', { l: 100000, t: 100000, r: 100000, b: 100000 })));
         }
-        const ang = (g.direction === 'vertical' ? 90 : g.direction === 'diagonal' ? 45 : 0) * 60000;
+        const ang = linearGradientAngle(g);
         return xmlNode('a:gradFill', null, xmlNode('a:gsLst', null, ...stops), xmlNode('a:lin', { ang, scaled: 1 }));
     }
     if (fill.type === 'image') {
@@ -17304,7 +17610,7 @@ function gradientFillXml(g) {
         const path = g.gradientPath || 'circle';
         return `<a:gradFill rotWithShape="1">${gsLst}<a:path path="${escapeXml$1(path)}"><a:fillToRect l="100000" t="100000" r="100000" b="100000"/></a:path></a:gradFill>`;
     }
-    const ang = (g.direction === 'vertical' ? 90 : g.direction === 'diagonal' ? 45 : 0) * 60000;
+    const ang = linearGradientAngle(g);
     return `<a:gradFill>${gsLst}<a:lin ang="${ang}" scaled="1"/></a:gradFill>`;
 }
 function strRefXml(values, col) {
@@ -17439,8 +17745,15 @@ function buildChartXml(el) {
         const f = flagsOf(spec.type);
         return serList.map((s, j) => {
             const i = offset + j;
-            const tx = `<c:tx><c:strRef><c:f>Sheet1!$A$1</c:f>` +
-                `<c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${escapeXml$1(s.name || `Series${i + 1}`)}</c:v></c:pt></c:strCache></c:strRef></c:tx>`;
+            const isXY = f.isScatter || f.isBubble;
+            const nameCol = isXY
+                ? colLetter(1 + j * (f.isBubble ? 4 : 3))
+                : colLetter(spec.colBase + j);
+            const seriesName = escapeXml$1(s.name || `Series${i + 1}`);
+            const tx = f.isStock
+                ? `<c:tx><c:v>${seriesName}</c:v></c:tx>`
+                : `<c:tx><c:strRef><c:f>Sheet1!$${nameCol}$1</c:f>` +
+                    `<c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${seriesName}</c:v></c:pt></c:strCache></c:strRef></c:tx>`;
             let data;
             if (f.isScatter) {
                 data = `<c:xVal>${numRefXml(s.x || [], 'B')}</c:xVal><c:yVal>${numRefXml(s.y || [], 'C')}</c:yVal>`;
@@ -17710,9 +18023,6 @@ function buildTableCell(ctx, cell, tableBorder) {
         else if (b)
             tcPrChildren.push(edgeLineXml(side, b));
     }
-    if (cell.fill) {
-        tcPrChildren.push(xmlNode('a:solidFill', xmlNode('a:srgbClr', { val: colorToHex(cell.fill) })));
-    }
     const diag = cell.borders && cell.borders.diagonal;
     if (diag) {
         const dc = (cell.border && cell.border.color) || '#000000';
@@ -17722,6 +18032,9 @@ function buildTableCell(ctx, cell, tableBorder) {
             tcPrChildren.push(diagLine('a:lnTlToBr'));
         if (diag === 'blTr' || diag === 'both')
             tcPrChildren.push(diagLine('a:lnBlToTr'));
+    }
+    if (cell.fill) {
+        tcPrChildren.push(xmlNode('a:solidFill', xmlNode('a:srgbClr', { val: colorToHex(cell.fill) })));
     }
     const anchorMap = { top: 't', middle: 'ctr', bottom: 'b' };
     const anchor = cell.valign ? (anchorMap[cell.valign] ?? 't') : 't';
@@ -17967,56 +18280,75 @@ function buildDiagramLayout(type, seed) {
     const cat = diagramCat(type);
     const uid = diagramUniqueId(seed * 4 + 1);
     const profiles = {
-        hier: { alg: 'hierChild', dir: 'b', nodes: ['doc', 'node', 'asst'], conns: ['presOf', 'presAssoc', 'presParOf'] },
-        process: { alg: 'snake', dir: 'r', nodes: ['doc', 'node'], conns: ['presOf', 'presAssoc'] },
-        cycle: { alg: 'cycle', dir: 'r', nodes: ['doc', 'node'], conns: ['presOf', 'presAssoc'] },
-        pyra: { alg: 'pyra', dir: 't', nodes: ['doc', 'node'], conns: ['presOf'] },
-        matrix: { alg: 'matrix', dir: 'b', nodes: ['doc', 'node'], conns: ['presOf', 'presAssoc'] },
-        list: { alg: 'lin', dir: 'b', nodes: ['doc', 'node'], conns: ['presOf'] }
+        hier: { alg: 'hierChild', dir: 'b' },
+        process: { alg: 'snake', dir: 'r' },
+        cycle: { alg: 'cycle', dir: 'r' },
+        pyra: { alg: 'pyra', dir: 't' },
+        matrix: { alg: 'matrix', dir: 'b' },
+        list: { alg: 'lin', dir: 'b' }
     };
     const profile = profiles[cat] || profiles.list;
-    const nodeDefs = profile.nodes
-        .map((n, i) => `<dgm:node type="${n}" name="N${i}"/>`)
-        .join('');
-    const connDefs = profile.conns
-        .map((c, i) => `<dgm:conn type="${c}" srcName="N${Math.min(i, profile.nodes.length - 1)}" dstName="N${Math.min(i + 1, profile.nodes.length - 1)}"/>`)
-        .join('');
-    const algDefs = [profile.alg, 'tx', 'sp']
-        .map((a) => `<dgm:alg type="${a}"/>`)
-        .join('');
-    const ruleDefs = `<dgm:rule type="pos" val="${profile.dir}"/><dgm:rule type="dir" val="norm"/>`;
+    const algParams = {
+        cycle: '<dgm:param type="stAng" val="0"/><dgm:param type="spanAng" val="360"/>',
+        conn: '<dgm:param type="connRout" val="curve"/><dgm:param type="endSty" val="noArr"/>'
+    };
+    const algXml = (a) => `<dgm:alg type="${a}">${algParams[a] || ''}</dgm:alg>`;
+    const dataModel = (count) => {
+        const pts = Array.from({ length: count }, (_, i) => `<dgm:pt modelId="${i}"${i === 0 ? ' type="doc"' : ''}/>`).join('');
+        return `<dgm:dataModel><dgm:ptLst>${pts}</dgm:ptLst>` +
+            (count > 1 ? `<dgm:cxnLst><dgm:cxn modelId="${count}" srcId="0" destId="1" srcOrd="0" destOrd="0"/></dgm:cxnLst>` : '<dgm:cxnLst/>') +
+            `<dgm:bg/><dgm:whole/></dgm:dataModel>`;
+    };
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n` +
         `<dgm:layoutDef xmlns:dgm="${DGML_NS}" uniqueId="${uid}" minVer="2.0.0.0" ` +
-        `defStyle="urn:microsoft.com/office/officeart/2005/8/diagramStyle" name="${escapeXml$1(type)}">` +
+        `defStyle="urn:microsoft.com/office/officeart/2005/8/diagramStyle">` +
         `<dgm:title val="${escapeXml$1(type)}"/><dgm:desc val="pptx-parser generated diagram"/>` +
         `<dgm:catLst><dgm:cat type="${cat}" pri="1000"/></dgm:catLst>` +
-        `<dgm:styleData/><dgm:adjLst><dgm:adj idx="0" val="0.25"/></dgm:adjLst>` +
-        `<dgm:nodeLst>${nodeDefs}</dgm:nodeLst><dgm:connLst>${connDefs}</dgm:connLst><dgm:foreachLst/>` +
-        `<dgm:layoutNode name="ROOT" styleLbl="node"><dgm:alg type="${profile.alg}"/>` +
-        `<dgm:forEach val="__NODE__" refType="begin"><dgm:layoutNode name="NODE" styleLbl="node">` +
-        `<dgm:alg type="tx"/><dgm:shp txBox="1" type="rect"/>` +
-        `<dgm:forEach val="__CHILD__" refType="child">` +
-        `<dgm:layoutNode name="CHILD" styleLbl="node"><dgm:alg type="tx"/><dgm:shp txBox="1" type="rect"/></dgm:layoutNode>` +
-        `</dgm:forEach></dgm:layoutNode></dgm:forEach></dgm:layoutNode>` +
-        `<dgm:qryLst/><dgm:clrData/><dgm:ruleLst>${ruleDefs}</dgm:ruleLst>` +
-        `<dgm:layoutVarLst/><dgm:algLst>${algDefs}</dgm:algLst>` +
-        `</dgm:layoutDef>`;
+        `<dgm:sampData>${dataModel(4)}</dgm:sampData>` +
+        `<dgm:styleData>${dataModel(1)}</dgm:styleData><dgm:clrData>${dataModel(1)}</dgm:clrData>` +
+        `<dgm:layoutNode name="ROOT">${algXml(profile.alg)}` +
+        `<dgm:varLst><dgm:dir/><dgm:resizeHandles val="exact"/></dgm:varLst>` +
+        `<dgm:forEach name="nodes" axis="ch" ptType="node">` +
+        `<dgm:layoutNode name="NODE" styleLbl="node">` +
+        `<dgm:alg type="tx"/><dgm:shp type="rect" txBox="1"/></dgm:layoutNode>` +
+        `</dgm:forEach></dgm:layoutNode>` +
+        `<dgm:extLst/></dgm:layoutDef>`;
 }
+const DIAGRAM_STYLE_LABELS = ['node', 'asst', 'doc', 'conn'];
+const DIAGRAM_ACCENTS = ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'];
 function buildDiagramColors(type, seed) {
     const uid = diagramUniqueId(seed * 4 + 2);
+    const styleLbls = DIAGRAM_STYLE_LABELS.map((lbl, i) => {
+        const accent = DIAGRAM_ACCENTS[i % DIAGRAM_ACCENTS.length];
+        return `<dgm:styleLbl name="${lbl}">` +
+            `<dgm:fillClrLst meth="repeat"><a:schemeClr val="${accent}"/></dgm:fillClrLst>` +
+            `<dgm:linClrLst meth="repeat"><a:schemeClr val="${accent}"><a:lumMod val="75000"/></a:schemeClr></dgm:linClrLst>` +
+            `<dgm:effectClrLst/><dgm:txLinClrLst/>` +
+            `<dgm:txFillClrLst meth="repeat"><a:schemeClr val="lt1"/></dgm:txFillClrLst>` +
+            `<dgm:txEffectClrLst/></dgm:styleLbl>`;
+    }).join('');
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n` +
-        `<dgm:colorsDef xmlns:dgm="${DGML_NS}" uniqueId="${uid}" minVer="2.0.0.0" ` +
-        `defStyle="urn:microsoft.com/office/officeart/2005/8/diagramColors" name="${escapeXml$1(type)} colors">` +
-        `<dgm:title val="${escapeXml$1(type)} colors"/><dgm:desc val="generated"/>` +
-        `<dgm:catLst/><dgm:varLst/><dgm:styleLblLst/><dgm:sampRagLst/></dgm:colorsDef>`;
+        `<dgm:colorsDef xmlns:dgm="${DGML_NS}" xmlns:a="${A_NS}" uniqueId="${uid}">` +
+        `<dgm:title val=""/><dgm:desc val=""/>` +
+        `<dgm:catLst><dgm:cat type="accent1" pri="1000"/></dgm:catLst>` +
+        `${styleLbls}</dgm:colorsDef>`;
 }
 function buildDiagramQuickStyle(type, seed) {
     const uid = diagramUniqueId(seed * 4 + 3);
+    const scene3d = `<dgm:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></dgm:scene3d>`;
+    const styleLbls = DIAGRAM_STYLE_LABELS.map((lbl) => {
+        const idx = 1;
+        return `<dgm:styleLbl name="${lbl}">${scene3d}<dgm:txPr/><dgm:style>` +
+            `<a:lnRef idx="2"><a:scrgbClr r="0" g="0" b="0"/></a:lnRef>` +
+            `<a:fillRef idx="${idx}"><a:scrgbClr r="0" g="0" b="0"/></a:fillRef>` +
+            `<a:effectRef idx="0"><a:scrgbClr r="0" g="0" b="0"/></a:effectRef>` +
+            `<a:fontRef idx="minor"/></dgm:style></dgm:styleLbl>`;
+    }).join('');
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n` +
-        `<dgm:quickStyleDef xmlns:dgm="${DGML_NS}" uniqueId="${uid}" minVer="2.0.0.0" ` +
-        `defStyle="urn:microsoft.com/office/officeart/2005/8/diagramQuickStyle" name="${escapeXml$1(type)} quick style">` +
-        `<dgm:title val="${escapeXml$1(type)} quick style"/><dgm:desc val="generated"/>` +
-        `<dgm:catLst/><dgm:varLst/><dgm:styleLblLst/></dgm:quickStyleDef>`;
+        `<dgm:styleDef xmlns:dgm="${DGML_NS}" xmlns:a="${A_NS}" uniqueId="${uid}">` +
+        `<dgm:title val=""/><dgm:desc val=""/>` +
+        `<dgm:catLst><dgm:cat type="simple" pri="10100"/></dgm:catLst>` +
+        `${scene3d}${styleLbls}</dgm:styleDef>`;
 }
 const DSP_NS = 'http://schemas.microsoft.com/office/drawing/2008/diagram';
 const A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -18407,7 +18739,7 @@ async function buildBackground(bg, ctx) {
     }
     else if (bg.type === 'gradient') {
         const stops = (bg.stops || []).map(s => xmlNode('a:gs', { pos: Math.round((s.position || 0) * 100000) }, xmlNode('a:srgbClr', { val: colorToHex(s.color) })));
-        const ang = (bg.direction === 'vertical' ? 90 : bg.direction === 'diagonal' ? 45 : 0) * 60000;
+        const ang = linearGradientAngle(bg);
         bgPrChildren = [
             xmlNode('a:gradFill', null, xmlNode('a:gsLst', null, ...stops), xmlNode('a:lin', { ang, scaled: 1 }))
         ];
@@ -18624,7 +18956,7 @@ async function buildSlideRoot(ctx, slide) {
     return xmlNode('p:sld', { 'xmlns:a': 'http://schemas.openxmlformats.org/drawingml/2006/main',
         'xmlns:r': 'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
         'xmlns:p': 'http://schemas.openxmlformats.org/presentationml/2006/main',
-        show: (slide && slide.hidden) ? 0 : null }, xmlNode('p:cSld', null, bgNode, xmlNode('p:spTree', null, xmlNode('p:nvGrpSpPr', null, xmlNode('p:cNvPr', { id: 1, name: '' }), xmlNode('p:cNvGrpSpPr'), xmlNode('p:nvPr')), xmlNode('p:grpSpPr', null, xmlNode('a:xfrm', null, xmlNode('a:off', { x: 0, y: 0 }), xmlNode('a:ext', { cx: 0, cy: 0 }), xmlNode('a:chOff', { x: 0, y: 0 }), xmlNode('a:chExt', { cx: 0, cy: 0 }))), ...elementNodes)), transitionNode, timingNode, xmlNode('p:clrMapOvr', null, xmlNode('a:masterClrMapping')));
+        show: (slide && slide.hidden) ? 0 : null }, xmlNode('p:cSld', null, bgNode, xmlNode('p:spTree', null, xmlNode('p:nvGrpSpPr', null, xmlNode('p:cNvPr', { id: 1, name: '' }), xmlNode('p:cNvGrpSpPr'), xmlNode('p:nvPr')), xmlNode('p:grpSpPr', null, xmlNode('a:xfrm', null, xmlNode('a:off', { x: 0, y: 0 }), xmlNode('a:ext', { cx: 0, cy: 0 }), xmlNode('a:chOff', { x: 0, y: 0 }), xmlNode('a:chExt', { cx: 0, cy: 0 }))), ...elementNodes)), xmlNode('p:clrMapOvr', null, xmlNode('a:masterClrMapping')), transitionNode, timingNode);
 }
 
 function base64ToBytes$1(b64) {
@@ -20121,8 +20453,7 @@ function readSpPr(spPr, themeMap = {}) {
             angle = (rawAng / 60000) % 360;
             if (angle < 0)
                 angle += 360;
-            const norm = angle % 180;
-            direction = norm >= 45 && norm < 135 ? 'vertical' : (norm >= 22.5 && norm < 67.5 ? 'diagonal' : 'horizontal');
+            direction = gradientDirectionFromAngle(angle);
         }
         const path = gf['a:path'];
         out.fill = path
@@ -20931,6 +21262,14 @@ async function extractBackground(slideContent, resObj, zip, fallbacks = [], them
     }
     return undefined;
 }
+function gradientDirectionFromAngle(angle) {
+    const norm = angle % 180;
+    if ((norm >= 22.5 && norm < 67.5) || (norm >= 112.5 && norm < 157.5))
+        return 'diagonal';
+    if (norm >= 67.5 && norm < 112.5)
+        return 'vertical';
+    return 'horizontal';
+}
 function readGradientFill(gradFill, themeMap = {}) {
     if (!gradFill)
         return undefined;
@@ -20957,8 +21296,7 @@ function readGradientFill(gradFill, themeMap = {}) {
         angle = (rawAng / 60000) % 360;
         if (angle < 0)
             angle += 360;
-        const norm = angle % 180;
-        direction = norm >= 45 && norm < 135 ? 'vertical' : (norm >= 22.5 && norm < 67.5 ? 'diagonal' : 'horizontal');
+        direction = gradientDirectionFromAngle(angle);
     }
     const path = gradFill['a:path'];
     return path
@@ -22564,8 +22902,7 @@ function resolveThemeBgRef(refNode, bgFills, themeMap) {
                 angle = (rawAng / 60000) % 360;
                 if (angle < 0)
                     angle += 360;
-                const norm = angle % 180;
-                direction = norm >= 45 && norm < 135 ? 'vertical' : (norm >= 22.5 && norm < 67.5 ? 'diagonal' : 'horizontal');
+                direction = gradientDirectionFromAngle(angle);
             }
             const path = grad['a:path'];
             if (path) {
@@ -22623,8 +22960,7 @@ function resolveThemeStyleRef(refNode, styleList, themeMap) {
                 if (angle < 0)
                     angle += 360;
                 gradient.angle = angle;
-                const norm = angle % 180;
-                gradient.direction = norm >= 45 && norm < 135 ? 'vertical' : (norm >= 22.5 && norm < 67.5 ? 'diagonal' : 'horizontal');
+                gradient.direction = gradientDirectionFromAngle(angle);
             }
             const path = grad && grad['a:path'];
             if (path) {
@@ -23261,6 +23597,7 @@ async function graphicFrameToChart(node, resObj, zip, themeMap = {}) {
     let chartSemantic;
     if (part) {
         const chartXml = await PPTXXmlUtils.readXmlFile(zip, part);
+        await hydrateChartCaches(zip, part, chartXml);
         chartSemantic = extractChart(chartXml, themeMap);
     }
     const xf = readXfrm(node, true);
@@ -23295,9 +23632,11 @@ async function graphicFrameToChart(node, resObj, zip, themeMap = {}) {
 }
 async function picToImage(node, resObj, zip) {
     const blip = node['p:blipFill'] && node['p:blipFill']['a:blip'];
-    if (!blip || !blip.attrs || !blip.attrs['r:embed'])
+    const embedRid = blip && blip.attrs && blip.attrs['r:embed'];
+    const linkRid = blip && blip.attrs && blip.attrs['r:link'];
+    const rid = String(embedRid || linkRid || '');
+    if (!rid)
         return null;
-    const rid = String(blip.attrs['r:embed']);
     const target = resObj[rid] && resObj[rid].target;
     const part = resolvePart(target);
     if (!part && !/^https?:/i.test(String(target)))
@@ -27520,11 +27859,13 @@ function createActions(store) {
                 el.rotation = ((geo.rot + 180) % 360) - 180;
         }, { coalesce: 'insp' });
     }
-    function resizeTable(el, rows, cols) {
+    function resizeTable(el, rows, cols, opts = {}) {
         store.update((doc) => {
-            const target = findInDoc(doc, el.id);
+            const target = findInDoc(doc, el.id, opts.slideIndex);
             if (!target || target.type !== 'table')
                 return;
+            const srcW = target.width || 400;
+            const srcH = target.height || 200;
             const curRows = target.rows.length;
             target.rows[0] ? target.rows[0].cells.length : 0;
             const cellTpl = () => ({ text: '', fill: null, align: null, valign: null });
@@ -27536,15 +27877,15 @@ function createActions(store) {
                     cells.length = cols;
             }
             while (target.rows.length < rows) {
-                target.rows.push({ height: Math.round((el.height || 200) / Math.max(1, rows)), cells: new Array(cols).fill(0).map(cellTpl) });
+                target.rows.push({ height: Math.round(srcH / Math.max(1, rows)), cells: new Array(cols).fill(0).map(cellTpl) });
             }
             if (target.rows.length > rows)
                 target.rows.length = rows;
-            const w = (el.width || 400) / Math.max(1, cols);
+            const w = srcW / Math.max(1, cols);
             target.colWidths = new Array(cols).fill(Math.round(w));
-            target.rows.forEach((r) => { r.height = Math.round((el.height || 200) / Math.max(1, rows)); });
+            target.rows.forEach((r) => { r.height = Math.round(srcH / Math.max(1, rows)); });
             syncTableStyle(target);
-        });
+        }, opts);
     }
     function updateElement(id, patch, opts = {}) {
         store.update((doc) => {
@@ -28200,10 +28541,7 @@ async function parsePPTXInternal(zip, msgQueue, settings, chartId, styleTable, d
             nameParts.pop();
             fileNameNoExt = nameParts.join(".");
         }
-        let slideNumber = 1;
-        if (fileNameNoExt !== "" && fileNameNoPath.includes("slide")) {
-            slideNumber = Number(fileNameNoExt.substring(5));
-        }
+        const slideNumber = i + 1;
         const slideData = await processSingleSlideStructured(zip, filename, i, slideSize, msgQueue, settings, chartId, styleTable, defaultTextStyle);
         try {
             const resObj = slideData.slideResObj || {};
@@ -28223,7 +28561,6 @@ async function parsePPTXInternal(zip, msgQueue, settings, chartId, styleTable, d
             data: slideData
         });
     }
-    slides.sort((a, b) => a.slideNum - b.slideNum);
     const dateAfter = new Date();
     return {
         slides,

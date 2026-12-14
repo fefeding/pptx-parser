@@ -1,5 +1,5 @@
 /**
- * @fefeding/ppt-parser v1.0.36
+ * @fefeding/ppt-parser v1.0.37
  * PPTX文件解析与序列化核心库，纯TS编写，支持解析PPTX为JSON结构、JSON序列化为标准PPTX文件，无框架依赖
  * MIT License
  */
@@ -3833,16 +3833,22 @@ function slideToBlocks(slide, index, options) {
             titleEl = el;
         }
     }
-    const titleText = titleEl ? firstTextOf(titleEl) : '';
+    let titleText = '';
     let titleRuns;
+    let titleParagraphIndex = -1;
     if (titleEl) {
-        for (const p of titleEl.paragraphs ?? []) {
-            const rs = paragraphToRuns(p);
-            if (rs.some((r) => r.text)) {
+        const paragraphs = titleEl.paragraphs ?? [];
+        for (let i = 0; i < paragraphs.length; i++) {
+            const rs = paragraphToRuns(paragraphs[i]);
+            if (rs.some((r) => r.text?.trim())) {
+                titleParagraphIndex = i;
                 titleRuns = rs;
+                titleText = rs.map((r) => r.text ?? '').join('').trim();
                 break;
             }
         }
+        if (titleParagraphIndex < 0)
+            titleText = firstTextOf(titleEl);
     }
     if (options.slideHeading) {
         blocks.push({
@@ -3853,10 +3859,17 @@ function slideToBlocks(slide, index, options) {
         });
     }
     const bodyEls = elements.filter((e) => e !== titleEl);
+    const bodySize = options.subHeadings ? dominantFontSize(bodyEls) : 0;
+    if (titleEl && titleParagraphIndex >= 0 && (titleEl.paragraphs?.length ?? 0) > 1) {
+        const remaining = (titleEl.paragraphs ?? []).filter((_, i) => i !== titleParagraphIndex)
+            .filter((p) => paragraphToRuns(p).some((r) => r.text?.trim()));
+        if (remaining.length) {
+            bodyEls.push({ ...titleEl, paragraphs: remaining, text: undefined, runs: undefined });
+        }
+    }
     bodyEls.sort((a, b) => (a.y ?? 0) - (b.y ?? 0) || (a.x ?? 0) - (b.x ?? 0));
     const flow = [];
     const direct = [];
-    const bodySize = options.subHeadings ? dominantFontSize(bodyEls) : 0;
     for (const el of bodyEls) {
         if (bodySize && el.type === 'text' && isSubHeading(el, bodySize)) {
             flow.push({

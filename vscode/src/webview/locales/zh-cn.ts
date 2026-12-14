@@ -521,6 +521,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   'toast.deleted': '已删除',
   'toast.saved': '已保存',
   'toast.renderFailed': '渲染失败：{0}',
+  'error.emptyPptx': '演示文稿为空或无法读取。',
   'toast.presentFailed': '放映失败：{0}',
   'toast.serializeFailed': '无法序列化文档：{0}',
   'toast.mediaNotPlayable': '编辑状态下无法播放媒体',

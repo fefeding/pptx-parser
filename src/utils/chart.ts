@@ -4,6 +4,7 @@
  */
 
 import { PPTXXmlUtils } from './xml';
+import { hydrateChartCaches } from '../serializer/chart-workbook';
 import { PPTXStyleUtils } from './style';
 import { SLIDE_FACTOR } from '../core/constants';
 import type { XmlNode, WarpObject } from '../core/types';
@@ -79,6 +80,8 @@ async function genChart(node: XmlNode | undefined, warpObj: WarpObject, parentNo
     const rid = node!["a:graphic"]["a:graphicData"]["c:chart"]["attrs"]["r:id"];
     const refName = warpObj["slideResObj"][rid]["target"];
     const content = await PPTXXmlUtils.readXmlFile(warpObj["zip"], refName);
+    // 无 c:*Cache 的图表从内嵌工作簿回填，供后续 extractChartData / collectChartEntries 使用
+    await hydrateChartCaches(warpObj["zip"], refName, content);
     // Guard: chart XML file may be missing or unreadable
     if (!content) {
         return result;
@@ -358,6 +361,7 @@ async function extractChartsFromSlide(slideData: any, zip: any): Promise<void> {
         if (!target) continue;
 
         const content = await PPTXXmlUtils.readXmlFile(zip, target);
+        await hydrateChartCaches(zip, target, content);
         const chartSpace = content && PPTXXmlUtils.getTextByPathList(content, ["c:chartSpace"]);
         if (!chartSpace) continue;
 

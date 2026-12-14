@@ -20,6 +20,7 @@ import JSZip from 'jszip';
 import TinyColor from 'tinycolor2';
 import { SLIDE_FACTOR } from '../core/constants';
 import { PPTXXmlUtils } from '../utils/xml';
+import { hydrateChartCaches } from './chart-workbook';
 
 /** tinycolor 工厂函数 */
 const tinycolor = (color: any, opts?: any) => new TinyColor(color, opts);
@@ -584,8 +585,7 @@ function readSpPr(spPr: any, themeMap: Record<string, string> = {}): Pick<PptxSh
             const rawAng = Number(lin.attrs.ang);
             angle = (rawAng / 60000) % 360;
             if (angle < 0) angle += 360;
-            const norm = angle % 180;
-            direction = norm >= 45 && norm < 135 ? 'vertical' : (norm >= 22.5 && norm < 67.5 ? 'diagonal' : 'horizontal');
+            direction = gradientDirectionFromAngle(angle);
         }
         // a:path（径向渐变）：没有 a:lin。此前只按线性处理，导出后径向会退化成水平线性
         const path = gf['a:path'];
@@ -1414,6 +1414,18 @@ async function extractBackground(
 }
 
 /**
+ * a:lin@ang（度）→ 粗略方向标签。区间必须互斥：旧逻辑先判 45~135 为 vertical，
+ * 抢占了 diagonal 的 45~67.5，导致 45° 渐变被标成 vertical。
+ * 注意 direction 仅作展示/兼容字段，精确角度始终保存在 angle 并由生成端优先使用。
+ */
+function gradientDirectionFromAngle(angle: number): 'horizontal' | 'vertical' | 'diagonal' {
+    const norm = angle % 180;
+    if ((norm >= 22.5 && norm < 67.5) || (norm >= 112.5 && norm < 157.5)) return 'diagonal';
+    if (norm >= 67.5 && norm < 112.5) return 'vertical';
+    return 'horizontal';
+}
+
+/**
  * a:gradFill → 渐变填充描述。
  * stop 颜色经 resolveColorNode 解析（scheme 引用 + tint/lumMod 等修饰）；
  * a:path（circle/shape/ray）为径向渐变，a:lin 按角度换算方向。
@@ -1442,8 +1454,7 @@ function readGradientFill(gradFill: any, themeMap: Record<string, string> = {}):
         const rawAng = Number(lin.attrs.ang);
         angle = (rawAng / 60000) % 360;
         if (angle < 0) angle += 360;
-        const norm = angle % 180;
-        direction = norm >= 45 && norm < 135 ? 'vertical' : (norm >= 22.5 && norm < 67.5 ? 'diagonal' : 'horizontal');
+        direction = gradientDirectionFromAngle(angle);
     }
     const path = gradFill['a:path'];
     return path
@@ -3115,8 +3126,7 @@ function resolveThemeBgRef(
                 const rawAng = Number(lin.attrs.ang);
                 angle = (rawAng / 60000) % 360;
                 if (angle < 0) angle += 360;
-                const norm = angle % 180;
-                direction = norm >= 45 && norm < 135 ? 'vertical' : (norm >= 22.5 && norm < 67.5 ? 'diagonal' : 'horizontal');
+                direction = gradientDirectionFromAngle(angle);
             }
             const path = grad['a:path'];
             if (path) {
@@ -3182,8 +3192,7 @@ function resolveThemeStyleRef(
                 let angle = (rawAng / 60000) % 360;
                 if (angle < 0) angle += 360;
                 gradient.angle = angle;
-                const norm = angle % 180;
-                gradient.direction = norm >= 45 && norm < 135 ? 'vertical' : (norm >= 22.5 && norm < 67.5 ? 'diagonal' : 'horizontal');
+                gradient.direction = gradientDirectionFromAngle(angle);
             }
             // a:path：径向渐变（主题 fillStyleLst 常用），此前会被当成水平线性
             const path = grad && grad['a:path'];
@@ -3846,6 +3855,8 @@ async function graphicFrameToChart(
     let chartSemantic: Partial<PptxChartElement> | undefined;
     if (part) {
         const chartXml = await PPTXXmlUtils.readXmlFile(zip, part);
+        // 只有 c:f 而无缓存的图表：从内嵌 xlsx 回填缓存后再按既有逻辑解析
+        await hydrateChartCaches(zip, part, chartXml);
         chartSemantic = extractChart(chartXml, themeMap);
     }
 
@@ -3886,8 +3897,11 @@ async function picToImage(
     zip: JSZip
 ): Promise<PptxElement | null> {
     const blip = node['p:blipFill'] && node['p:blipFill']['a:blip'];
-    if (!blip || !blip.attrs || !blip.attrs['r:embed']) return null;
-    const rid = String(blip.attrs['r:embed']);
+    // 外链图片用 a:blip@r:link（关系 TargetMode=External），此前只认 r:embed 会被直接丢弃。
+    const embedRid = blip && blip.attrs && blip.attrs['r:embed'];
+    const linkRid = blip && blip.attrs && blip.attrs['r:link'];
+    const rid = String(embedRid || linkRid || '');
+    if (!rid) return null;
     const target = resObj[rid] && resObj[rid].target;
     const part = resolvePart(target);
     // 外链图片无包内部件，保留为 src 交由生成端下载；其余无法定位的则跳过

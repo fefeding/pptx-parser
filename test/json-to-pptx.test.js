@@ -517,7 +517,7 @@ describe('SmartArt 图示 diagram (T16)', () => {
         expect(dataXml).toContain('<dsdgm:cxn');
         expect(await zip.file('ppt/diagrams/layout1.xml').async('string')).toContain('<dgm:layoutDef');
         expect(await zip.file('ppt/diagrams/colors1.xml').async('string')).toContain('<dgm:colorsDef');
-        expect(await zip.file('ppt/diagrams/quickStyle1.xml').async('string')).toContain('<dgm:quickStyleDef');
+        expect(await zip.file('ppt/diagrams/quickStyle1.xml').async('string')).toContain('<dgm:styleDef');
 
         // data 部件关系 → layout/colors/quickStyle
         const dataRels = await zip.file('ppt/diagrams/_rels/data1.xml.rels').async('string');

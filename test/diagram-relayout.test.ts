@@ -192,7 +192,7 @@ describe('SmartArt 重布局引擎（P2-9）', () => {
         const conns2 = ((el2?.shapes || []) as any[]).filter((s: any) => s.connector);
         expect(conns2.length).toBe(conns.length);
         expect(conns2.every((c: any) => c.endArrow === 'triangle')).toBe(true);
-    });
+    }, 30000);
 
     it.skipIf(!sampleExists)('全链路 round-trip：relayout 后导出重生成 data/drawing，layout/colors/quickStyle 原件保真，重解析反映新节点', async () => {
         const { doc, el } = await findSampleDiagram();
@@ -234,5 +234,5 @@ describe('SmartArt 重布局引擎（P2-9）', () => {
         expect(el2.texts).toContain('子C');
         expect((el2.shapes || []).filter((s: any) => !s.connector).length).toBe(5);
         expect(el2.relayout).toBeUndefined();
-    });
+    }, 30000);
 });

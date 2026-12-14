@@ -525,6 +525,7 @@ export const en = {
   'toast.deleted': 'Deleted',
   'toast.saved': 'Saved',
   'toast.renderFailed': 'Render failed: {0}',
+  'error.emptyPptx': 'The presentation is empty or could not be read.',
   'toast.presentFailed': 'Slide show failed: {0}',
   'toast.serializeFailed': 'Cannot serialize this document: {0}',
   'toast.mediaNotPlayable': 'Media cannot be played while editing',

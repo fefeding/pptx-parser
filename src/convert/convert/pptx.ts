@@ -456,14 +456,23 @@ function slideToBlocks(
             titleEl = el;
         }
     }
-    const titleText = titleEl ? firstTextOf(titleEl) : '';
-    // 保留标题原有的字号/颜色/字体，避免 DOCX 里退化成默认的小号蓝字
+    // 标题文本与 runs 必须取自同一段：此前 titleText 走 firstTextOf、titleRuns 另找一段，
+    // 两段不一致时 DOCX 标题的文字与样式会来自不同段落。
+    let titleText = '';
     let titleRuns: DocxRun[] | undefined;
+    let titleParagraphIndex = -1;
     if (titleEl) {
-        for (const p of titleEl.paragraphs ?? []) {
-            const rs = paragraphToRuns(p);
-            if (rs.some((r) => r.text)) { titleRuns = rs; break; }
+        const paragraphs = titleEl.paragraphs ?? [];
+        for (let i = 0; i < paragraphs.length; i++) {
+            const rs = paragraphToRuns(paragraphs[i]);
+            if (rs.some((r) => r.text?.trim())) {
+                titleParagraphIndex = i;
+                titleRuns = rs;
+                titleText = rs.map((r) => r.text ?? '').join('').trim();
+                break;
+            }
         }
+        if (titleParagraphIndex < 0) titleText = firstTextOf(titleEl);
     }
 
     if (options.slideHeading) {
@@ -477,12 +486,22 @@ function slideToBlocks(
 
     // 2) 正文：排除标题文本框，按从上到下、从左到右排序
     const bodyEls = elements.filter((e) => e !== titleEl);
+    // 正文字号基准：页内各文本框字号的众数（用来判定「小标题」字号更大）。
+    // 先算基准再把标题框的剩余段落加入正文，避免标题的大字号污染判定。
+    const bodySize = options.subHeadings ? dominantFontSize(bodyEls) : 0;
+    if (titleEl && titleParagraphIndex >= 0 && (titleEl.paragraphs?.length ?? 0) > 1) {
+        // 标题框里的副标题/后续段落此前随整个元素被排除，转换后静默丢失。
+        // 仅剔除用作标题的那一段，其余按普通正文段落输出。
+        const remaining = (titleEl.paragraphs ?? []).filter((_, i) => i !== titleParagraphIndex)
+            .filter((p) => paragraphToRuns(p).some((r) => r.text?.trim()));
+        if (remaining.length) {
+            bodyEls.push({ ...titleEl, paragraphs: remaining, text: undefined, runs: undefined });
+        }
+    }
     bodyEls.sort((a, b) => (a.y ?? 0) - (b.y ?? 0) || (a.x ?? 0) - (b.x ?? 0));
 
     const flow: FlowItem[] = [];
     const direct: DocxBlock[] = [];
-    // 正文字号基准：页内各文本框字号的众数（用来判定「小标题」字号更大）
-    const bodySize = options.subHeadings ? dominantFontSize(bodyEls) : 0;
     for (const el of bodyEls) {
         if (bodySize && el.type === 'text' && isSubHeading(el as PptxTextElement, bodySize)) {
             flow.push({
