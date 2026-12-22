@@ -299,7 +299,7 @@ async function parsePPTXInternal(zip: JSZip, msgQueue: ChartQueueItem[], setting
 
         if (filename.includes("/")) {
             const pathParts = filename.split("/");
-            fileNameNoPath = pathParts.pop();
+            fileNameNoPath = pathParts.pop() ?? "";
         } else {
             fileNameNoPath = filename;
         }
@@ -315,8 +315,33 @@ async function parsePPTXInternal(zip: JSZip, msgQueue: ChartQueueItem[], setting
         // 文件名序号与演示顺序不一致时，按文件名排序会把 sldIdLst 的重排结果还原掉。
         const slideNumber = i + 1;
 
-        // Process slide and get structured data
-        const slideData = await processSingleSlideStructured(zip, filename, i, slideSize, msgQueue, settings, chartId, styleTable, defaultTextStyle);
+        // Process slide and get structured data；单页异常不应导致整个文件打不开
+        let slideData: SlideDataRecord;
+        try {
+            slideData = await processSingleSlideStructured(zip, filename, i, slideSize, msgQueue, settings, chartId, styleTable, defaultTextStyle) as SlideDataRecord;
+        } catch (e) {
+            settings.callbacks?.onError?.({
+                type: "slide_error",
+                message: `Failed to parse slide ${slideNumber} (${filename}): ${String(e)}`
+            });
+            slideData = {
+                slideContent: {},
+                slideLayoutTables: { idTable: {}, idxTable: {}, typeTable: {} },
+                slideMasterTables: { idTable: {}, idxTable: {}, typeTable: {} },
+                slideResObj: {},
+                layoutResObj: {},
+                masterResObj: {},
+                themeResObj: {},
+                diagramResObj: {},
+                defaultTextStyle: slideSize.defaultTextStyle || defaultTextStyle,
+                styleTable,
+                chartId,
+                msgQueue,
+                bulletCounter: {},
+                slideSize,
+                index: i
+            };
+        }
 
         // 解析本页批注（通过 slide rels 中的 comments 关系定位 commentsN.xml）
         try {
@@ -376,6 +401,35 @@ async function parsePPTXInternal(zip: JSZip, msgQueue: ChartQueueItem[], setting
  * 写成 "media/image1.png"（无 ../ 前缀）的情况，导致这些图片被定位到不存在的
  * ppt/media/ 而全部丢失。这里基于 rels 文件路径推导源目录，完整处理相对路径上溯。
  */
+/** 由部件路径推导其 .rels 路径，不假设幻灯片一定位于 ppt/slides/slideN.xml */
+function relsPathFor(partPath: string): string {
+    const slash = partPath.lastIndexOf('/');
+    const dir = slash === -1 ? '' : partPath.slice(0, slash + 1);
+    const name = slash === -1 ? partPath : partPath.slice(slash + 1);
+    return `${dir}_rels/${name}.rels`;
+}
+
+/** 读取关系文件并归一化为数组，兼容 rels 缺失、空 rels、单条 Relationship 与带前缀根节点 */
+async function readRels(zip: JSZip, partPath: string): Promise<XmlNode[]> {
+    if (!partPath) return [];
+    const content = await PPTXXmlUtils.readXmlFile(zip, relsPathFor(partPath));
+    const root = PPTXXmlUtils.getChildByLocalName(content, 'Relationships');
+    return PPTXXmlUtils.toArray(PPTXXmlUtils.getChildByLocalName(root, 'Relationship')) as XmlNode[];
+}
+
+/** 取 spTree，兼容带前缀根/默认命名空间、缺部件与损坏的幻灯片 XML */
+function getSpTree(content: any): XmlNode {
+    const sld = PPTXXmlUtils.getChildByLocalName(content, 'sld');
+    const cSld = PPTXXmlUtils.getChildByLocalName(sld, 'cSld');
+    const tree = PPTXXmlUtils.getChildByLocalName(cSld, 'spTree');
+    return (tree && typeof tree === 'object' && !Array.isArray(tree)) ? tree : {};
+}
+
+/** 取关系条目的属性（非标准导出可能缺 Id / Type / Target） */
+function relAttrs(rel: XmlNode): Record<string, string> {
+    return (rel?.['attrs'] ?? {}) as Record<string, string>;
+}
+
 function resolveRelTargetFromRels(relsPath: string, target: string): string {
     if (!target) return target;
     if (/^https?:/i.test(target)) return target;
@@ -411,13 +465,14 @@ async function orderSlidesBySldIdLst(zip: JSZip, slideFiles: string[]): Promise<
         const presFile = zip.file('ppt/presentation.xml');
         if (!presFile) return slideFiles;
         const presText = await presFile.async('string');
-        const lstMatch = presText.match(/<p:sldIdLst>([\s\S]*?)<\/p:sldIdLst>/);
+        const lstMatch = presText.match(/<(?:[\w-]+:)?sldIdLst\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?sldIdLst>/);
         if (!lstMatch) return slideFiles;
         const relIds: string[] = [];
-        const sldIdRe = /<p:sldId\s+([^>]*?)\/>/g;
+        const sldIdRe = /<(?:[\w-]+:)?sldId\s+([^>]*?)\/?>/g;
         let m: RegExpExecArray | null;
         while ((m = sldIdRe.exec(lstMatch[1])) !== null) {
-            const idMatch = m[1].match(/r:id="([^"]*)"/);
+            // r:id（或其他前缀）是关系 ID，不能误取 p:sldId 自己的数值 id
+            const idMatch = m[1].match(/[\w-]+:id="([^"]*)"/) || m[1].match(/(?:^|\s)id="([^"]*)"/);
             if (idMatch) relIds.push(idMatch[1]);
         }
         if (!relIds.length) return slideFiles;
@@ -426,7 +481,7 @@ async function orderSlidesBySldIdLst(zip: JSZip, slideFiles: string[]): Promise<
         const relsFile = zip.file('ppt/_rels/presentation.xml.rels');
         if (relsFile) {
             const relsText = await relsFile.async('string');
-            const relRe = /<Relationship\s+([^>]*?)\/?>/g;
+            const relRe = /<(?:[\w-]+:)?Relationship\s+([^>]*?)\/?>/g;
             while ((m = relRe.exec(relsText)) !== null) {
                 const id = (m[1].match(/Id="([^"]*)"/) || [])[1];
                 const tgt = (m[1].match(/Target="([^"]*)"/) || [])[1];
@@ -454,96 +509,66 @@ async function orderSlidesBySldIdLst(zip: JSZip, slideFiles: string[]): Promise<
 
 async function processSingleSlideStructured(zip: JSZip, slideFileName: string, index: number, slideSize: SlideSize, msgQueue: ChartQueueItem[], settings: ParseSettings, chartId: { value: number }, styleTable: StyleTable, defaultTextStyle: XmlNode | null) {
     // Read relationship file of the slide
-    const resName = `${slideFileName.replace("slides/slide", "slides/_rels/slide")}.rels`;
-    const resContent = await PPTXXmlUtils.readXmlFile(zip, resName);
-    const relationshipArray = resContent.Relationships.Relationship;
+    const resName = relsPathFor(slideFileName);
+    const slideRels = await readRels(zip, slideFileName);
+    const REL_BASE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
 
     let layoutFilename = "";
     let diagramFilename = "";
     let notesFilename = ""; // 添加备注文件名
     const slideResObj: ResourceMap = {};
 
-    if (Array.isArray(relationshipArray)) {
-        for (const rel of relationshipArray) {
-            const relType = rel.attrs.Type;
-            const target = resolveRelTargetFromRels(resName, rel.attrs.Target);
+    for (const rel of slideRels) {
+        const { Id, Type: relType = "", Target: relTarget } = relAttrs(rel);
+        if (!relTarget) continue;
+        const target = resolveRelTargetFromRels(resName, relTarget);
+        const shortType = String(relType).replace(REL_BASE, "");
 
-            switch (relType) {
-                case "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout":
-                    layoutFilename = target;
-                    break;
-                case "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing":
-                    diagramFilename = target;
-                    slideResObj[rel.attrs.Id] = {
-                        type: relType.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                        target
-                    };
-                    break;
-                case "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide":
-                    // 处理备注关系
-                    notesFilename = target;
-                    break;
-                default:
-                    slideResObj[rel.attrs.Id] = {
-                        type: relType.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                        target
-                    };
-            }
+        switch (relType) {
+            case REL_BASE + "slideLayout":
+                layoutFilename = target;
+                break;
+            case "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing":
+                diagramFilename = target;
+                if (Id) slideResObj[Id] = { type: shortType, target };
+                break;
+            case REL_BASE + "notesSlide":
+                // 处理备注关系
+                notesFilename = target;
+                break;
+            default:
+                if (Id) slideResObj[Id] = { type: shortType, target };
         }
-    } else {
-        const relType = relationshipArray.attrs.Type;
-        const target = resolveRelTargetFromRels(resName, relationshipArray.attrs.Target);
-
-        if (relType === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout") {
-            layoutFilename = target;
-        } else if (relType === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide") {
-            notesFilename = target;
-        } else if (relType === "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing") {
-            diagramFilename = target;
-            slideResObj[relationshipArray.attrs.Id] = {
-                type: relType.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                target: target
-            };
-        } else {
-            // 默认处理为slideLayout
-            layoutFilename = target;
+    }
+    // 非标准导出可能省略 Type 或只有一条版式关系，按 Target 兜底推断
+    if (!layoutFilename) {
+        for (const rel of slideRels) {
+            const { Id, Target: relTarget } = relAttrs(rel);
+            if (relTarget && /slideLayouts\//.test(relTarget) && !slideResObj[Id]) {
+                layoutFilename = resolveRelTargetFromRels(resName, relTarget);
+                break;
+            }
         }
     }
 
     // Open slide layout
     const slideLayoutContent = await PPTXXmlUtils.readXmlFile(zip, layoutFilename);
     const slideLayoutTables = PPTXNodeUtils.indexNodes(slideLayoutContent);
-    const layoutColorOverride = PPTXXmlUtils.getTextByPathList(slideLayoutContent, ["p:sldLayout", "p:clrMapOvr", "a:overrideClrMapping"]);
-
-    let slideLayoutClrOvride: Record<string, unknown> = {};
-    if (layoutColorOverride !== undefined) {
-        slideLayoutClrOvride = layoutColorOverride.attrs;
-    }
 
     // Read slide master
-    const slideLayoutResFilename = `${layoutFilename.replace("slideLayouts/slideLayout", "slideLayouts/_rels/slideLayout")}.rels`;
-    const slideLayoutResContent = await PPTXXmlUtils.readXmlFile(zip, slideLayoutResFilename);
-    const layoutRelArray = slideLayoutResContent.Relationships.Relationship;
-
+    const slideLayoutResFilename = relsPathFor(layoutFilename);
     let masterFilename = "";
     const layoutResObj: ResourceMap = {};
 
-    if (Array.isArray(layoutRelArray)) {
-        for (const rel of layoutRelArray) {
-            const relType = rel.attrs.Type;
-            const target = resolveRelTargetFromRels(slideLayoutResFilename, rel.attrs.Target);
-
-            if (relType === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster") {
-                masterFilename = target;
-            } else {
-                layoutResObj[rel.attrs.Id] = {
-                    type: relType.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                    target
-                };
-            }
+    for (const rel of await readRels(zip, layoutFilename)) {
+        const { Id, Type: relType = "", Target: relTarget } = relAttrs(rel);
+        if (!relTarget) continue;
+        const target = resolveRelTargetFromRels(slideLayoutResFilename, relTarget);
+        if (relType === REL_BASE + "slideMaster" || /slideMasters\//.test(relTarget)) {
+            masterFilename = target;
+        } else if (Id) {
+            layoutResObj[Id] = { type: String(relType).replace(REL_BASE, ""), target };
         }
-    } else {
-        masterFilename = resolveRelTargetFromRels(slideLayoutResFilename, layoutRelArray.attrs.Target);
     }
 
     // Open slide master
@@ -552,59 +577,35 @@ async function processSingleSlideStructured(zip: JSZip, slideFileName: string, i
     const slideMasterTables = PPTXNodeUtils.indexNodes(slideMasterContent);
 
     // Read slide master relationships
-    const slideMasterResFilename = `${masterFilename.replace("slideMasters/slideMaster", "slideMasters/_rels/slideMaster")}.rels`;
-    const slideMasterResContent = await PPTXXmlUtils.readXmlFile(zip, slideMasterResFilename);
-    const masterRelArray = slideMasterResContent.Relationships.Relationship;
-
+    const slideMasterResFilename = relsPathFor(masterFilename);
     let themeFilename = "";
     const masterResObj: ResourceMap = {};
 
-    if (Array.isArray(masterRelArray)) {
-        for (const rel of masterRelArray) {
-            const relType = rel.attrs.Type;
-            const target = resolveRelTargetFromRels(slideMasterResFilename, rel.attrs.Target);
-
-            if (relType === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme") {
-                themeFilename = target;
-            } else {
-                masterResObj[rel.attrs.Id] = {
-                    type: relType.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                    target
-                };
-            }
+    for (const rel of await readRels(zip, masterFilename)) {
+        const { Id, Type: relType = "", Target: relTarget } = relAttrs(rel);
+        if (!relTarget) continue;
+        const target = resolveRelTargetFromRels(slideMasterResFilename, relTarget);
+        if (relType === REL_BASE + "theme" || /\/theme\d*\.xml$/.test(relTarget)) {
+            themeFilename = target;
+        } else if (Id) {
+            masterResObj[Id] = { type: String(relType).replace(REL_BASE, ""), target };
         }
-    } else {
-        themeFilename = resolveRelTargetFromRels(slideMasterResFilename, masterRelArray.attrs.Target);
     }
 
     // Load theme file
     let themeContent;
     const themeResObj: ResourceMap = {};
 
-    if (themeFilename !== undefined) {
-        const themeName = themeFilename.split("/").pop();
-        const themeResFileName = `${themeFilename.replace(String(themeName), `_rels/${themeName}`)}.rels`;
-
+    if (themeFilename) {
+        const themeResFileName = relsPathFor(themeFilename);
         themeContent = await PPTXXmlUtils.readXmlFile(zip, themeFilename);
-        const themeResContent = await PPTXXmlUtils.readXmlFile(zip, themeResFileName);
-
-        if (themeResContent !== null) {
-            const themeRelArray = themeResContent.Relationships.Relationship;
-            if (themeRelArray !== undefined) {
-                if (Array.isArray(themeRelArray)) {
-                    for (const rel of themeRelArray) {
-                        themeResObj[rel.attrs.Id] = {
-                            type: rel.attrs.Type.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                            target: resolveRelTargetFromRels(themeResFileName, rel.attrs.Target)
-                        };
-                    }
-                } else {
-                    themeResObj[themeRelArray.attrs.Id] = {
-                        type: themeRelArray.attrs.Type.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                        target: resolveRelTargetFromRels(themeResFileName, themeRelArray.attrs.Target)
-                    };
-                }
-            }
+        for (const rel of await readRels(zip, themeFilename)) {
+            const { Id, Type: relType = "", Target: relTarget } = relAttrs(rel);
+            if (!Id || !relTarget) continue;
+            themeResObj[Id] = {
+                type: String(relType).replace(REL_BASE, ""),
+                target: resolveRelTargetFromRels(themeResFileName, relTarget)
+            };
         }
     }
 
@@ -612,33 +613,21 @@ async function processSingleSlideStructured(zip: JSZip, slideFileName: string, i
     let diagramContent: XmlNode | string | null = {};
     const diagramResObj: ResourceMap = {};
 
-    if (diagramFilename !== undefined) {
-        const diagramName = diagramFilename.split("/").pop();
-        const diagramResFileName = `${diagramFilename.replace(String(diagramName), `_rels/${diagramName}`)}.rels`;
-
+    if (diagramFilename) {
+        const diagramResFileName = relsPathFor(diagramFilename);
         diagramContent = await PPTXXmlUtils.readXmlFile(zip, diagramFilename);
         if (diagramContent !== null && diagramContent !== undefined && diagramContent !== "") {
             const diagramJson = JSON.stringify(diagramContent);
             const cleanedJson = diagramJson.replace(/dsp:/g, "p:");
             diagramContent = JSON.parse(cleanedJson);
         }
-
-        const diagramResContent = await PPTXXmlUtils.readXmlFile(zip, diagramResFileName);
-        if (diagramResContent !== null) {
-            const diagramRelArray = diagramResContent.Relationships.Relationship;
-            if (Array.isArray(diagramRelArray)) {
-                for (const rel of diagramRelArray) {
-                    diagramResObj[rel.attrs.Id] = {
-                        type: rel.attrs.Type.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                        target: resolveRelTargetFromRels(diagramResFileName, rel.attrs.Target)
-                    };
-                }
-            } else {
-                diagramResObj[diagramRelArray.attrs.Id] = {
-                    type: diagramRelArray.attrs.Type.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                    target: resolveRelTargetFromRels(diagramResFileName, diagramRelArray.attrs.Target)
-                };
-            }
+        for (const rel of await readRels(zip, diagramFilename)) {
+            const { Id, Type: relType = "", Target: relTarget } = relAttrs(rel);
+            if (!Id || !relTarget) continue;
+            diagramResObj[Id] = {
+                type: String(relType).replace(REL_BASE, ""),
+                target: resolveRelTargetFromRels(diagramResFileName, relTarget)
+            };
         }
     }
 
@@ -653,8 +642,6 @@ async function processSingleSlideStructured(zip: JSZip, slideFileName: string, i
     if (notesFilename) {
         notesContent = await PPTXXmlUtils.readXmlFile(zip, notesFilename);
     }
-
-    const nodes = slideContent["p:sld"]["p:cSld"]["p:spTree"];
 
     const processFullTheme = settings.themeProcess;
 
@@ -714,6 +701,7 @@ async function convertSlideDataToHtml(slideData: SlideDataRecord, slideSize: Sli
         chartId: slideData.chartId,
         msgQueue: slideData.msgQueue,
         bulletCounter: slideData.bulletCounter,
+        fontAliases: settings.fontAliases,
         zip: zip
     };
 
@@ -737,7 +725,7 @@ async function convertSlideDataToHtml(slideData: SlideDataRecord, slideSize: Sli
 
     // 隐藏幻灯片（p:sld show="0"）
     let hiddenClass = "";
-    const sldAttrs = (slideData.slideContent as any)["p:sld"] && (slideData.slideContent as any)["p:sld"].attrs;
+    const sldAttrs = PPTXXmlUtils.getChildByLocalName(slideData.slideContent, "sld")?.["attrs"];
     if (sldAttrs && String(sldAttrs.show) === "0") {
         hiddenClass = ` data-hidden='true'`;
     }
@@ -756,7 +744,7 @@ async function convertSlideDataToHtml(slideData: SlideDataRecord, slideSize: Sli
     let result = `<section class='slide'${slideIdAttr}${transitionClass}${hiddenClass}${timingClass} style='width:${slideSize.width}px; height:${slideSize.height}px;${bgColor}'>`;
     result += bgResult;
 
-    const nodes = slideData.slideContent["p:sld"]["p:cSld"]["p:spTree"];
+    const nodes = getSpTree(slideData.slideContent);
     for (const nodeKey in nodes) {
         if (Array.isArray(nodes[nodeKey])) {
             for (const node of nodes[nodeKey]) {
@@ -794,12 +782,14 @@ async function convertSlideDataToHtml(slideData: SlideDataRecord, slideSize: Sli
     }
 
     // ===== 文档自定义属性可视化（docProps/custom.xml）=====
-    // 自定义属性是文档级数据，仅在首页渲染一次，避免每页重复
+    // 自定义属性是文档级元数据（很多导出器会写入 base64 跟踪串），默认不应遮挡画面：
+    // 仅保留在 HTML 数据里，宿主需要查看时通过 settings.showCustomProps 显式打开。
     if (docCustomProps && slideNum === 1 && Object.keys(docCustomProps).length) {
         const rows = Object.entries(docCustomProps)
             .map(([k, v]) => `<div class="pptx-custom-prop"><span class="pptx-custom-prop-name">${esc(k)}</span><span class="pptx-custom-prop-value">${esc(v)}</span></div>`)
             .join('');
-        result += `<div class="pptx-custom-props" style="position:absolute;left:0;bottom:0;max-width:60%;box-sizing:border-box;background:rgba(255,255,255,.92);border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;font:11px/1.5 sans-serif;color:#334155;z-index:55;">${rows}</div>`;
+        const visibility = settings.showCustomProps === true ? '' : 'display:none;';
+        result += `<div class="pptx-custom-props" style="position:absolute;left:0;bottom:0;max-width:60%;box-sizing:border-box;background:rgba(255,255,255,.92);border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;font:11px/1.5 sans-serif;color:#334155;z-index:55;${visibility}">${rows}</div>`;
     }
 
     return `${result}</div></section>`;

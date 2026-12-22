@@ -12,6 +12,7 @@
  */
 
 import { PPTXXmlUtils } from './xml';
+import { fontFamilyStack } from './format';
 import { SLIDE_FACTOR, FONT_SIZE_FACTOR, RTL_LANGS_ARRAY, GRADIENT_LINEAR_LIGHT, GRADIENT_SUBDIV } from '../core/constants';
 import TinyColor from 'tinycolor2';
 import type { XmlNode, WarpObject } from '../core/types';
@@ -217,7 +218,12 @@ function getFillType(node: XmlNode | undefined) {
                 typeface = PPTXXmlUtils.getTextByPathList(fontSchemeNode, [fontGrup, "a:latin", "attrs", "typeface"]);
             }
 
-            return (typeface === undefined) ? "inherit" : typeface;
+            // 原字体优先，后接同族系统字体别名，避免跨系统回退到默认字体；
+            // settings.fontAliases 可覆盖单个字体名的映射（通过 warpObj 传入）
+            if (typeface === undefined || typeface === "") return "inherit";
+            const aliases = warpObj?.fontAliases as Record<string, string> | undefined;
+            const custom = aliases?.[String(typeface)] ?? aliases?.[String(typeface).toLowerCase()];
+            return fontFamilyStack(String(typeface), custom);
         }
 
         async function getFontColorPr(node: XmlNode | undefined, pNode: any, lstStyle: any, pFontStyle: any, lvl: number, idx: number | undefined, type: string, warpObj: WarpObject) {
@@ -833,9 +839,12 @@ function getFillType(node: XmlNode | undefined) {
                         phClr = getSolidFill(lnRefNode, undefined, undefined, warpObj);
                     }
                     // 检查lnStyleLst的结构
-                    const lnStyleLst = warpObj["themeContent"]["a:theme"]["a:themeElements"]["a:fmtScheme"]["a:lnStyleLst"]["a:ln"];
+                    // themeContent 可能缺失或使用默认命名空间，缺失时不应用主题线型
+                    const lnStyleLst = PPTXXmlUtils.getTextByPathList(warpObj["themeContent"], ["a:theme", "a:themeElements", "a:fmtScheme", "a:lnStyleLst", "a:ln"]);
                     // 处理lnStyleLst可能是对象而不是数组的情况
-                    if (Array.isArray(lnStyleLst)) {
+                    if (lnStyleLst === undefined) {
+                        // 保持 lineNode 为 undefined，后续回退到形状自身样式
+                    } else if (Array.isArray(lnStyleLst)) {
                         lineNode = lnStyleLst[Number(lnIdx)];
                     } else {
                         // 如果是对象而不是数组，直接使用
@@ -1081,9 +1090,9 @@ function getFillType(node: XmlNode | undefined) {
                     //themeContent["a:fmtScheme"]["a:bgFillStyleLst"]
                     let trueIdx = idx - 1000;
                     // themeContent["a:theme"]["a:themeElements"]["a:fmtScheme"]["a:bgFillStyleLst"];
-                    let bgFillLst = warpObj["themeContent"]["a:theme"]["a:themeElements"]["a:fmtScheme"]["a:bgFillStyleLst"];
+                    let bgFillLst = PPTXXmlUtils.getTextByPathList(warpObj["themeContent"], ["a:theme", "a:themeElements", "a:fmtScheme", "a:bgFillStyleLst"]);
                     let sortblAry: any = [];
-                    Object.keys(bgFillLst).forEach(key => {
+                    Object.keys(bgFillLst ?? {}).forEach(key => {
                         let bgFillLstTyp = bgFillLst[key];
                         if (key != "attrs") {
                             if (bgFillLstTyp.constructor === Array) {
@@ -4268,8 +4277,9 @@ function extractChartLegendStyle(chartNode: any, warpObj: WarpObject) {
     const legendNode = PPTXXmlUtils.getTextByPathList(chartNode, ["c:legend"]);
     if (!legendNode) return {};
     
-    const style: any = {};
-    
+    // 无 c:legend 时返回 {}，与「有图例」区分开；OOXML 默认位置为 r
+    const style: any = { show: true, position: 'r' };
+
     // 提取图例位置
     if (legendNode["c:legendPos"]) {
         style.position = legendNode["c:legendPos"]["attrs"]["val"];
@@ -4312,7 +4322,23 @@ function extractChartAxisStyle(plotAreaNode: any, axisType: any, warpObj: WarpOb
     if (!axisNode) return {};
     
     const style: any = {};
-    
+
+    // c:tickLblPos="none" / c:delete="1" 表示轴刻度文字与刻度线不显示
+    const tickLblPos = PPTXXmlUtils.getTextByPathList(axisNode, ["c:tickLblPos", "attrs", "val"]);
+    const deleted = PPTXXmlUtils.getTextByPathList(axisNode, ["c:delete", "attrs", "val"]);
+    if (tickLblPos !== undefined || deleted !== undefined) {
+        style.showLabels = tickLblPos !== "none" && deleted !== "1" && deleted !== "true";
+    }
+    if (deleted === "1" || deleted === "true") {
+        style.showAxisLine = false;
+    }
+
+    // 数值轴的显式范围（c:scaling/c:min|c:max）
+    const minVal = PPTXXmlUtils.getTextByPathList(axisNode, ["c:scaling", "c:min", "attrs", "val"]);
+    const maxVal = PPTXXmlUtils.getTextByPathList(axisNode, ["c:scaling", "c:max", "attrs", "val"]);
+    if (minVal !== undefined && !isNaN(Number(minVal))) style.min = Number(minVal);
+    if (maxVal !== undefined && !isNaN(Number(maxVal))) style.max = Number(maxVal);
+
     // 提取轴文本属性
     const txPr = PPTXXmlUtils.getTextByPathList(axisNode, ["c:txPr"]);
     if (txPr) {
@@ -4353,9 +4379,14 @@ function extractChartAxisStyle(plotAreaNode: any, axisType: any, warpObj: WarpOb
                     lineColor = `#${lineColor}`;
                 }
                 style.lineColor = lineColor;
+                style.showAxisLine = true;
+            } else if (PPTXXmlUtils.getTextByPathList(ln, ["a:noFill"]) !== undefined) {
+                // a:noFill / w="0"：轴线不可见（但仍可能有基线，取决于类目轴）
+                style.showAxisLine = false;
             }
             if (ln["attrs"] && ln["attrs"]["w"]) {
                 style.lineWidth = parseFloat(ln["attrs"]["w"]) / 9525; // 转换为像素
+                if (style.lineWidth === 0) style.showAxisLine = false;
             }
         }
     }
@@ -4366,9 +4397,10 @@ function extractChartAxisStyle(plotAreaNode: any, axisType: any, warpObj: WarpOb
         style.numberFormat = numFmt["attrs"]["formatCode"];
     }
 
-    // 提取轴网格线样式
+    // 提取轴网格线样式：无 c:majorGridlines 时明确关闭，避免渲染器按默认画出网格
     if (axisType === "c:valAx") {
         const majorGridlines = PPTXXmlUtils.getTextByPathList(axisNode, ["c:majorGridlines"]);
+        style.showGridlines = majorGridlines !== undefined;
         if (majorGridlines) {
             const spPr = PPTXXmlUtils.getTextByPathList(majorGridlines, ["c:spPr"]);
             if (spPr) {

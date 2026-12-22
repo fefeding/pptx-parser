@@ -1,3 +1,48 @@
+/*
+ * PPTX 常用箭头符号：中文楷体等字体的 U+2191/U+2193 字形常被画成细竖线（看起来像 "1"），
+ * 与 Office/其它查看器差异明显。用本地符号字体按 unicode-range 精确覆盖这些码位，
+ * 中文与其它字符仍走文档指定字体。
+ */
+@font-face {
+	font-family: 'pptx-symbol';
+	src: local('Cambria Math'), local('Segoe UI Symbol'), local('Arial Unicode MS'), local('DejaVu Sans'), local('Arial');
+	unicode-range: U+2190-21FF;
+}
+
+/* 楷体里的西文/数字：macOS Kaiti SC 自带手写斜体，Windows STKaiti 却是直立衬线数字。
+   用本地 Segoe Script 覆盖 ASCII 码位，保持中文仍走楷体。 */
+@font-face {
+	font-family: 'pptx-kaiti-latin';
+	src: local('Segoe Script'), local('Segoe Print'), local('Kaiti SC');
+	font-weight: 400;
+	unicode-range: U+0020-007E;
+}
+@font-face {
+	font-family: 'pptx-kaiti-latin';
+	src: local('Segoe Script Bold'), local('Segoe Print Bold'), local('Segoe Script'), local('Kaiti SC');
+	font-weight: 700;
+	unicode-range: U+0020-007E;
+}
+
+/* 让直接写 font-family:'Kaiti SC' 的旧产物/自定义样式也能在本机命中华文楷体；
+   Mac 上优先用系统自带的 Kaiti SC，Windows 落到 STKaiti。排除箭头码位，
+   保留上面的 pptx-symbol 覆盖。 */
+@font-face {
+	font-family: 'Kaiti SC';
+	src: local('Kaiti SC'), local('STKaiti'), local('KaiTi');
+	unicode-range: U+0000-218F, U+2200-FFFF;
+}
+
+/* macOS 宋体/黑体在 Windows 上的等价字体（仅本地查找，不下载） */
+@font-face {
+	font-family: 'Songti SC';
+	src: local('Songti SC'), local('STSong'), local('SimSun');
+}
+@font-face {
+	font-family: 'Heiti SC';
+	src: local('Heiti SC'), local('STHeiti'), local('SimHei'), local('Microsoft YaHei');
+}
+
 .slide {
 	width: 100%;
 	/*max-width: 920px;*/

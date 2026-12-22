@@ -223,9 +223,17 @@ async function genDiagram(node: XmlNode | undefined, wrapObj: WarpObject, source
  * @returns {Object} 包含idTable、idxTable和typeTable的对象
  */
 function indexNodes(content: XmlNode | undefined) {
-    if (!content) return {};
-    const keys = Object.keys(content);
-    const spTreeNode = content[keys[0]]['p:cSld']['p:spTree'];
+    const empty = () => ({ idTable: {}, idxTable: {}, typeTable: {} });
+    if (!content) return empty();
+    // 根节点与 cSld/spTree 可能带不同前缀或使用默认命名空间，按 localName 查找
+    let spTreeNode: any;
+    for (const key of Object.keys(content)) {
+        const root = content[key];
+        if (!root || typeof root !== 'object') continue;
+        spTreeNode = PPTXXmlUtils.getChildByLocalName(PPTXXmlUtils.getChildByLocalName(root, 'cSld'), 'spTree');
+        if (spTreeNode) break;
+    }
+    if (!spTreeNode || typeof spTreeNode !== 'object' || Array.isArray(spTreeNode)) return empty();
 
     const idTable: Record<string, string> = {};
     const idxTable: Record<string, XmlNode> = {};
@@ -240,7 +248,7 @@ function indexNodes(content: XmlNode | undefined) {
 
         if (Array.isArray(targetNode)) {
             for (const node of targetNode) {
-                const nvSpPrNode = node['p:nvSpPr'];
+                const nvSpPrNode = node?.['p:nvSpPr'];
                 const id = PPTXXmlUtils.getTextByPathList(nvSpPrNode, ['p:cNvPr', 'attrs', 'id']);
                 const idx = PPTXXmlUtils.getTextByPathList(nvSpPrNode, ['p:nvPr', 'p:ph', 'attrs', 'idx']);
                 const type = PPTXXmlUtils.getTextByPathList(nvSpPrNode, ['p:nvPr', 'p:ph', 'attrs', 'type']);
@@ -250,7 +258,7 @@ function indexNodes(content: XmlNode | undefined) {
                 if (type !== undefined) typeTable[type] = node;
             }
         } else {
-            const nvSpPrNode = targetNode['p:nvSpPr'];
+            const nvSpPrNode = targetNode?.['p:nvSpPr'];
             const id = PPTXXmlUtils.getTextByPathList(nvSpPrNode, ['p:cNvPr', 'attrs', 'id']);
             const idx = PPTXXmlUtils.getTextByPathList(nvSpPrNode, ['p:nvPr', 'p:ph', 'attrs', 'idx']);
             const type = PPTXXmlUtils.getTextByPathList(nvSpPrNode, ['p:nvPr', 'p:ph', 'attrs', 'type']);
@@ -325,26 +333,35 @@ async function processGroupSpNode(node: XmlNode | undefined, parentNode: XmlNode
     let x = 0, y = 0, cx = 0, cy = 0;
     let childX = 0, childY = 0, childCx = 0, childCy = 0;
 
+    // a:off/a:ext/a:chOff/a:chExt 均为可选元素，缺失时按 0 处理，避免整个组合解析失败
+    const toPx = (value: unknown, fallback = 0) => {
+        const n = Math.round(parseInt(String(value)) * SLIDE_FACTOR * 100) / 100;
+        return isNaN(n) ? fallback : n;
+    };
+
     if (xfrmNode !== undefined) {
-        x = Math.round(parseInt(xfrmNode['a:off'].attrs.x) * SLIDE_FACTOR * 100) / 100;
-        y = Math.round(parseInt(xfrmNode['a:off'].attrs.y) * SLIDE_FACTOR * 100) / 100;
+        const offAttrs = xfrmNode['a:off']?.attrs ?? {};
+        x = toPx(offAttrs.x);
+        y = toPx(offAttrs.y);
 
         // 计算相对位置（对于嵌套组合）
         let parentChOffX = 0, parentChOffY = 0;
         if (parentNode !== undefined) {
             const parentGrpXfrmNode = PPTXXmlUtils.getTextByPathList(parentNode, ['p:grpSpPr', 'a:xfrm']);
-            if (parentGrpXfrmNode !== undefined && parentGrpXfrmNode['a:chOff'] !== undefined && parentGrpXfrmNode['a:chOff'].attrs !== undefined) {
-                parentChOffX = Math.round(parseInt(parentGrpXfrmNode['a:chOff'].attrs.x) * SLIDE_FACTOR * 100) / 100;
-                parentChOffY = Math.round(parseInt(parentGrpXfrmNode['a:chOff'].attrs.y) * SLIDE_FACTOR * 100) / 100;
+            const parentChOff = parentGrpXfrmNode?.['a:chOff']?.attrs;
+            if (parentChOff !== undefined) {
+                parentChOffX = toPx(parentChOff.x);
+                parentChOffY = toPx(parentChOff.y);
             }
         }
 
         // 根据ECMA-376标准，a:chOff和a:chExt是可选元素
         // 当不存在时，应该使用父元素的对应值作为默认值
 
-        if (xfrmNode['a:chOff'] !== undefined && xfrmNode['a:chOff'].attrs !== undefined) {
-            childX = Math.round(parseInt(xfrmNode['a:chOff'].attrs.x) * SLIDE_FACTOR * 100) / 100;
-            childY = Math.round(parseInt(xfrmNode['a:chOff'].attrs.y) * SLIDE_FACTOR * 100) / 100;
+        const chOffAttrs = xfrmNode['a:chOff']?.attrs;
+        if (chOffAttrs !== undefined) {
+            childX = toPx(chOffAttrs.x, x);
+            childY = toPx(chOffAttrs.y, y);
         } else {
             // 当a:chOff不存在时，使用a:off的值作为默认值
             childX = x;
@@ -361,19 +378,21 @@ async function processGroupSpNode(node: XmlNode | undefined, parentNode: XmlNode
             y = y - parentChOffY;
         }
 
-        cx = Math.round(parseInt(xfrmNode['a:ext'].attrs.cx) * SLIDE_FACTOR * 100) / 100;
-        cy = Math.round(parseInt(xfrmNode['a:ext'].attrs.cy) * SLIDE_FACTOR * 100) / 100;
+        const extAttrs = xfrmNode['a:ext']?.attrs ?? {};
+        cx = toPx(extAttrs.cx);
+        cy = toPx(extAttrs.cy);
 
-        if (xfrmNode['a:chExt'] !== undefined && xfrmNode['a:chExt'].attrs !== undefined) {
-            childCx = Math.round(parseInt(xfrmNode['a:chExt'].attrs.cx) * SLIDE_FACTOR * 100) / 100;
-            childCy = Math.round(parseInt(xfrmNode['a:chExt'].attrs.cy) * SLIDE_FACTOR * 100) / 100;
+        const chExtAttrs = xfrmNode['a:chExt']?.attrs;
+        if (chExtAttrs !== undefined) {
+            childCx = toPx(chExtAttrs.cx, cx);
+            childCy = toPx(chExtAttrs.cy, cy);
         } else {
             // 当a:chExt不存在时，使用a:ext的值作为默认值
             childCx = cx;
             childCy = cy;
         }
 
-        rotate = parseInt(xfrmNode.attrs.rot) || 0;
+        rotate = parseInt(xfrmNode.attrs?.rot) || 0;
         let rotationStyle = '';
 
         // 组合容器的位置和尺寸计算
@@ -591,15 +610,15 @@ async function processSpNode(node: XmlNode | undefined, parentNode: XmlNode | un
     let slideMasterSpNode;
 
     if (idx !== undefined) {
-        slideLayoutSpNode = wrapObj.slideLayoutTables.idxTable[idx];
+        slideLayoutSpNode = wrapObj.slideLayoutTables?.idxTable?.[idx];
         if (type !== undefined) {
-            slideMasterSpNode = wrapObj.slideMasterTables.typeTable[type];
+            slideMasterSpNode = wrapObj.slideMasterTables?.typeTable?.[type];
         } else {
-            slideMasterSpNode = wrapObj.slideMasterTables.idxTable[idx];
+            slideMasterSpNode = wrapObj.slideMasterTables?.idxTable?.[idx];
         }
     } else if (type !== undefined) {
-        slideLayoutSpNode = wrapObj.slideLayoutTables.typeTable[type];
-        slideMasterSpNode = wrapObj.slideMasterTables.typeTable[type];
+        slideLayoutSpNode = wrapObj.slideLayoutTables?.typeTable?.[type];
+        slideMasterSpNode = wrapObj.slideMasterTables?.typeTable?.[type];
     }
 
     if (type === undefined) {
@@ -632,14 +651,12 @@ async function processSpNode(node: XmlNode | undefined, parentNode: XmlNode | un
  */
 async function processCxnSpNode(node: XmlNode | undefined, parentNode: XmlNode | undefined, wrapObj: WarpObject, source: string, shapeType: string, settings: ParseSettings) {
     if (!node) return '';
-    const id = node['p:nvCxnSpPr']['p:cNvPr'].attrs.id;
-    const name = node['p:nvCxnSpPr']['p:cNvPr'].attrs.name;
-    const idx = node['p:nvCxnSpPr']['p:nvPr']['p:ph'] === undefined 
-        ? undefined 
-        : node['p:nvCxnSpPr']['p:nvPr']['p:ph'].attrs.idx;
-    const type = node['p:nvCxnSpPr']['p:nvPr']['p:ph'] === undefined 
-        ? undefined 
-        : node['p:nvCxnSpPr']['p:nvPr']['p:ph'].attrs.type;
+    const cNvPrAttrs = PPTXXmlUtils.getTextByPathList(node, ['p:nvCxnSpPr', 'p:cNvPr', 'attrs']) ?? {};
+    const phAttrs = PPTXXmlUtils.getTextByPathList(node, ['p:nvCxnSpPr', 'p:nvPr', 'p:ph', 'attrs']) ?? {};
+    const id = cNvPrAttrs.id;
+    const name = cNvPrAttrs.name;
+    const idx = phAttrs.idx;
+    const type = phAttrs.type;
     const order = node.attrs?.order;
 
     return await PPTXShapeUtils.genShape(node, parentNode, undefined, undefined, id, name, idx, type, order, wrapObj, undefined, shapeType, source, settings!);

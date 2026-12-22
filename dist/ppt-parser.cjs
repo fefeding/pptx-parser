@@ -1266,6 +1266,26 @@ tXml.parseStream = (source, chunkSize = 0) => {
 };
 
 const PPTXXmlUtils = (function () {
+    function toArray(value) {
+        if (value === undefined || value === null)
+            return [];
+        return Array.isArray(value) ? value : [value];
+    }
+    function getChildByLocalName(node, localName) {
+        if (node === undefined || node === null || typeof node !== 'object' || Array.isArray(node)) {
+            return undefined;
+        }
+        if (node[localName] !== undefined)
+            return node[localName];
+        for (const key of Object.keys(node)) {
+            if (key === 'attrs' || key === 'order')
+                continue;
+            const colon = key.indexOf(':');
+            if (colon !== -1 && key.slice(colon + 1) === localName)
+                return node[key];
+        }
+        return undefined;
+    }
     function getTextByPathStr(node, pathStr) {
         return getTextByPathList(node, pathStr.trim().split(/\s+/));
     }
@@ -1279,6 +1299,9 @@ const PPTXXmlUtils = (function () {
         let cur = node;
         const l = path.length;
         for (let i = 0; i < l; i++) {
+            if (cur === undefined || cur === null || typeof cur !== 'object') {
+                return undefined;
+            }
             cur = cur[path[i]];
             if (cur === undefined) {
                 return undefined;
@@ -1370,19 +1393,35 @@ const PPTXXmlUtils = (function () {
         }
     }
     async function getContentTypes(zip, appVersion) {
-        let ContentTypesJson = await PPTXXmlUtils.readXmlFile(zip, "[Content_Types].xml", false, appVersion);
-        let subObj = ContentTypesJson["Types"]["Override"];
-        let slidesLocArray = [];
-        let slideLayoutsLocArray = [];
-        for (const item of subObj) {
-            switch (item["attrs"]["ContentType"]) {
+        const ContentTypesJson = await PPTXXmlUtils.readXmlFile(zip, "[Content_Types].xml", false, appVersion);
+        const types = PPTXXmlUtils.getChildByLocalName(ContentTypesJson, "Types");
+        const overrides = PPTXXmlUtils.toArray(PPTXXmlUtils.getChildByLocalName(types, "Override"));
+        const slidesLocArray = [];
+        const slideLayoutsLocArray = [];
+        for (const item of overrides) {
+            const attrs = item?.["attrs"] ?? {};
+            const partName = attrs["PartName"];
+            if (typeof partName !== "string")
+                continue;
+            switch (attrs["ContentType"]) {
                 case "application/vnd.openxmlformats-officedocument.presentationml.slide+xml":
-                    slidesLocArray.push(item["attrs"]["PartName"].substr(1));
+                    slidesLocArray.push(partName.replace(/^\//, ""));
                     break;
                 case "application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml":
-                    slideLayoutsLocArray.push(item["attrs"]["PartName"].substr(1));
+                    slideLayoutsLocArray.push(partName.replace(/^\//, ""));
                     break;
             }
+        }
+        if (slidesLocArray.length === 0) {
+            for (const name of Object.keys(zip?.files ?? {})) {
+                if (/^ppt\/slides\/[^/]+\.xml$/.test(name))
+                    slidesLocArray.push(name);
+                else if (/^ppt\/slideLayouts\/[^/]+\.xml$/.test(name))
+                    slideLayoutsLocArray.push(name);
+            }
+            const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+            slidesLocArray.sort(natural);
+            slideLayoutsLocArray.sort(natural);
         }
         return {
             "slides": slidesLocArray,
@@ -1391,14 +1430,18 @@ const PPTXXmlUtils = (function () {
     }
     async function getSlideSizeAndSetDefaultTextStyle(zip, settings) {
         let app = await PPTXXmlUtils.readXmlFile(zip, "docProps/app.xml");
-        app["Properties"]["AppVersion"];
+        const appProperties = app?.["Properties"] ?? app?.["ap:Properties"] ?? {};
+        appProperties["AppVersion"] ?? appProperties["ap:AppVersion"];
         let rtenObj;
-        let content = await PPTXXmlUtils.readXmlFile(zip, "ppt/presentation.xml");
-        let sldSzAttrs = content["p:presentation"]["p:sldSz"]["attrs"];
-        let sldSzWidth = parseInt(sldSzAttrs["cx"]);
-        let sldSzHeight = parseInt(sldSzAttrs["cy"]);
+        const content = await PPTXXmlUtils.readXmlFile(zip, "ppt/presentation.xml");
+        const presentation = PPTXXmlUtils.getChildByLocalName(content, "presentation");
+        const sldSzAttrs = PPTXXmlUtils.getChildByLocalName(presentation, "sldSz")?.["attrs"] ?? {};
+        const parsedWidth = parseInt(sldSzAttrs["cx"]);
+        const parsedHeight = parseInt(sldSzAttrs["cy"]);
+        let sldSzWidth = Number.isFinite(parsedWidth) && parsedWidth > 0 ? parsedWidth : 12192000;
+        let sldSzHeight = Number.isFinite(parsedHeight) && parsedHeight > 0 ? parsedHeight : 6858000;
         sldSzAttrs["type"];
-        const defaultTextStyle = content["p:presentation"]["p:defaultTextStyle"];
+        const defaultTextStyle = PPTXXmlUtils.getChildByLocalName(presentation, "defaultTextStyle");
         const slideWidth = (sldSzWidth * SLIDE_FACTOR$1 + (settings.incSlide?.width ?? 0)) | 0;
         const slideHeight = (sldSzHeight * SLIDE_FACTOR$1 + (settings.incSlide?.height ?? 0)) | 0;
         rtenObj = {
@@ -1571,13 +1614,13 @@ const PPTXXmlUtils = (function () {
         let off;
         let x = -1, y = -1;
         if (slideSpNode !== undefined) {
-            off = slideSpNode["a:off"]["attrs"];
+            off = slideSpNode["a:off"]?.["attrs"];
         }
         if (off === undefined && slideLayoutSpNode !== undefined) {
-            off = slideLayoutSpNode["a:off"]["attrs"];
+            off = slideLayoutSpNode["a:off"]?.["attrs"];
         }
         else if (off === undefined && slideMasterSpNode !== undefined) {
-            off = slideMasterSpNode["a:off"]["attrs"];
+            off = slideMasterSpNode["a:off"]?.["attrs"];
         }
         let offX = 0, offY = 0;
         if (sType == "group" && pNode !== undefined) {
@@ -1599,11 +1642,13 @@ const PPTXXmlUtils = (function () {
             }
         }
         if (sType == "group-rotate" && pNode !== undefined && pNode["p:grpSpPr"] !== undefined) {
-            const xfrmNode = pNode["p:grpSpPr"]["a:xfrm"];
-            const chx = parseInt(xfrmNode["a:chOff"]["attrs"]["x"]) * SLIDE_FACTOR$1;
-            const chy = parseInt(xfrmNode["a:chOff"]["attrs"]["y"]) * SLIDE_FACTOR$1;
-            offX = Math.round(chx * 100) / 100;
-            offY = Math.round(chy * 100) / 100;
+            const chOffAttrs = PPTXXmlUtils.getTextByPathList(pNode, ["p:grpSpPr", "a:xfrm", "a:chOff", "attrs"]);
+            const chx = parseInt(chOffAttrs?.["x"]) * SLIDE_FACTOR$1;
+            const chy = parseInt(chOffAttrs?.["y"]) * SLIDE_FACTOR$1;
+            if (!isNaN(chx))
+                offX = Math.round(chx * 100) / 100;
+            if (!isNaN(chy))
+                offY = Math.round(chy * 100) / 100;
         }
         if (off === undefined) {
             return "";
@@ -1622,13 +1667,13 @@ const PPTXXmlUtils = (function () {
         let ext = undefined;
         let w = -1, h = -1;
         if (slideSpNode !== undefined) {
-            ext = slideSpNode["a:ext"]["attrs"];
+            ext = slideSpNode["a:ext"]?.["attrs"];
         }
-        else if (slideLayoutSpNode !== undefined) {
-            ext = slideLayoutSpNode["a:ext"]["attrs"];
+        if (ext === undefined && slideLayoutSpNode !== undefined) {
+            ext = slideLayoutSpNode["a:ext"]?.["attrs"];
         }
-        else if (slideMasterSpNode !== undefined) {
-            ext = slideMasterSpNode["a:ext"]["attrs"];
+        if (ext === undefined && slideMasterSpNode !== undefined) {
+            ext = slideMasterSpNode["a:ext"]?.["attrs"];
         }
         if (ext === undefined) {
             return "";
@@ -1696,6 +1741,8 @@ const PPTXXmlUtils = (function () {
         return videoUrl;
     }
     return {
+        toArray: toArray,
+        getChildByLocalName: getChildByLocalName,
         getTextByPathStr: getTextByPathStr,
         getTextByPathList: getTextByPathList,
         setTextByPathList: setTextByPathList,
@@ -1719,6 +1766,50 @@ const PPTXXmlUtils = (function () {
         convertVideoToEmbed,
     };
 })();
+
+const FONT_FAMILY_ALIASES = {
+    'kaiti sc': ['STKaiti', 'KaiTi', '楷体', '楷体_GB2312', 'serif'],
+    'kaiti tc': ['STKaiti', 'KaiTi', '楷体', 'serif'],
+    'kaiti': ['STKaiti', 'KaiTi', '楷体', 'serif'],
+    'stkaiti': ['STKaiti', 'KaiTi', '楷体', 'serif'],
+    'songti sc': ['STSong', 'SimSun', '宋体', 'NSimSun', 'serif'],
+    'st song': ['STSong', 'SimSun', '宋体', 'serif'],
+    'heiti sc': ['STHeiti', 'SimHei', '黑体', 'Microsoft YaHei', 'sans-serif'],
+    'pingfang sc': ['Microsoft YaHei', '微软雅黑', 'sans-serif'],
+    'hiragino sans gb': ['Microsoft YaHei', '微软雅黑', 'sans-serif']
+};
+function fontFamilyStack(typeface, customAlias) {
+    const clean = (f) => String(f).trim().replace(/["';,()]/g, '').trim();
+    const valid = (f) => f && /^[A-Za-z0-9_\-\u0080-\uFFFF ]+$/.test(f);
+    if (customAlias) {
+        const parts = customAlias.split(',').map(clean).filter(valid);
+        if (!parts.includes('pptx-symbol'))
+            parts.push('pptx-symbol');
+        return parts.join(', ');
+    }
+    const face = clean(typeface);
+    const isKaiti = face.toLowerCase().includes('kaiti');
+    const families = isKaiti
+        ? ['pptx-kaiti-latin', face, 'pptx-symbol', ...(FONT_FAMILY_ALIASES[face.toLowerCase()] ?? [])]
+        : [face, 'pptx-symbol', ...(FONT_FAMILY_ALIASES[face.toLowerCase()] ?? [])];
+    return families.filter(valid).join(', ');
+}
+function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function stripDataUrl(dataUrl) {
+    if (typeof dataUrl !== 'string')
+        return '';
+    const i = dataUrl.indexOf(',');
+    return i >= 0 ? dataUrl.slice(i + 1) : dataUrl;
+}
+function extOfDataUrl(dataUrl, fallback = 'png') {
+    const m = /^data:image\/([a-zA-Z0-9.+-]+)/.exec(String(dataUrl || ''));
+    if (!m)
+        return fallback;
+    const e = m[1].toLowerCase();
+    return e === 'jpeg' ? 'jpg' : e === 'svg+xml' ? 'svg' : e;
+}
 
 const tinycolor$2 = (color, opts) => new TinyColor(color, opts);
 function getFillType(node) {
@@ -1874,7 +1965,11 @@ function getFontType(node, type, warpObj, pFontStyle) {
         fontGrup = `a:${fontIdx}Font`;
         typeface = PPTXXmlUtils.getTextByPathList(fontSchemeNode, [fontGrup, "a:latin", "attrs", "typeface"]);
     }
-    return (typeface === undefined) ? "inherit" : typeface;
+    if (typeface === undefined || typeface === "")
+        return "inherit";
+    const aliases = warpObj?.fontAliases;
+    const custom = aliases?.[String(typeface)] ?? aliases?.[String(typeface).toLowerCase()];
+    return fontFamilyStack(String(typeface), custom);
 }
 async function getFontColorPr(node, pNode, lstStyle, pFontStyle, lvl, idx, type, warpObj) {
     let rPrNode = PPTXXmlUtils.getTextByPathList(node, ["a:rPr"]);
@@ -2320,8 +2415,9 @@ function getBorder(node, pNode, isSvgMode, bType, warpObj) {
             if (lnRefNode !== undefined) {
                 phClr = getSolidFill(lnRefNode, undefined, undefined, warpObj);
             }
-            const lnStyleLst = warpObj["themeContent"]["a:theme"]["a:themeElements"]["a:fmtScheme"]["a:lnStyleLst"]["a:ln"];
-            if (Array.isArray(lnStyleLst)) {
+            const lnStyleLst = PPTXXmlUtils.getTextByPathList(warpObj["themeContent"], ["a:theme", "a:themeElements", "a:fmtScheme", "a:lnStyleLst", "a:ln"]);
+            if (lnStyleLst === undefined) ;
+            else if (Array.isArray(lnStyleLst)) {
                 lineNode = lnStyleLst[Number(lnIdx)];
             }
             else {
@@ -2507,9 +2603,9 @@ async function getSlideBackgroundFill(warpObj, index) {
         else if (idx > 0 && idx < 1000) ;
         else if (idx > 1000) {
             let trueIdx = idx - 1000;
-            let bgFillLst = warpObj["themeContent"]["a:theme"]["a:themeElements"]["a:fmtScheme"]["a:bgFillStyleLst"];
+            let bgFillLst = PPTXXmlUtils.getTextByPathList(warpObj["themeContent"], ["a:theme", "a:themeElements", "a:fmtScheme", "a:bgFillStyleLst"]);
             let sortblAry = [];
-            Object.keys(bgFillLst).forEach(key => {
+            Object.keys(bgFillLst ?? {}).forEach(key => {
                 let bgFillLstTyp = bgFillLst[key];
                 if (key != "attrs") {
                     if (bgFillLstTyp.constructor === Array) {
@@ -4655,7 +4751,7 @@ function extractChartLegendStyle(chartNode, warpObj) {
     const legendNode = PPTXXmlUtils.getTextByPathList(chartNode, ["c:legend"]);
     if (!legendNode)
         return {};
-    const style = {};
+    const style = { show: true, position: 'r' };
     if (legendNode["c:legendPos"]) {
         style.position = legendNode["c:legendPos"]["attrs"]["val"];
     }
@@ -4689,6 +4785,20 @@ function extractChartAxisStyle(plotAreaNode, axisType, warpObj) {
     if (!axisNode)
         return {};
     const style = {};
+    const tickLblPos = PPTXXmlUtils.getTextByPathList(axisNode, ["c:tickLblPos", "attrs", "val"]);
+    const deleted = PPTXXmlUtils.getTextByPathList(axisNode, ["c:delete", "attrs", "val"]);
+    if (tickLblPos !== undefined || deleted !== undefined) {
+        style.showLabels = tickLblPos !== "none" && deleted !== "1" && deleted !== "true";
+    }
+    if (deleted === "1" || deleted === "true") {
+        style.showAxisLine = false;
+    }
+    const minVal = PPTXXmlUtils.getTextByPathList(axisNode, ["c:scaling", "c:min", "attrs", "val"]);
+    const maxVal = PPTXXmlUtils.getTextByPathList(axisNode, ["c:scaling", "c:max", "attrs", "val"]);
+    if (minVal !== undefined && !isNaN(Number(minVal)))
+        style.min = Number(minVal);
+    if (maxVal !== undefined && !isNaN(Number(maxVal)))
+        style.max = Number(maxVal);
     const txPr = PPTXXmlUtils.getTextByPathList(axisNode, ["c:txPr"]);
     if (txPr) {
         const p = PPTXXmlUtils.getTextByPathList(txPr, ["a:p"]);
@@ -4723,9 +4833,15 @@ function extractChartAxisStyle(plotAreaNode, axisType, warpObj) {
                     lineColor = `#${lineColor}`;
                 }
                 style.lineColor = lineColor;
+                style.showAxisLine = true;
+            }
+            else if (PPTXXmlUtils.getTextByPathList(ln, ["a:noFill"]) !== undefined) {
+                style.showAxisLine = false;
             }
             if (ln["attrs"] && ln["attrs"]["w"]) {
                 style.lineWidth = parseFloat(ln["attrs"]["w"]) / 9525;
+                if (style.lineWidth === 0)
+                    style.showAxisLine = false;
             }
         }
     }
@@ -4735,6 +4851,7 @@ function extractChartAxisStyle(plotAreaNode, axisType, warpObj) {
     }
     if (axisType === "c:valAx") {
         const majorGridlines = PPTXXmlUtils.getTextByPathList(axisNode, ["c:majorGridlines"]);
+        style.showGridlines = majorGridlines !== undefined;
         if (majorGridlines) {
             const spPr = PPTXXmlUtils.getTextByPathList(majorGridlines, ["c:spPr"]);
             if (spPr) {
@@ -4823,6 +4940,8 @@ const PPTXStyleUtils = {
 const tinycolor$1 = (color, opts) => new TinyColor(color, opts);
 let is_first_br = false;
 function getTextWidth(html) {
+    if (typeof document === 'undefined')
+        return 0;
     let div = document.createElement('div');
     div.style.position = 'absolute';
     div.style.float = 'left';
@@ -5489,7 +5608,9 @@ async function genBuChar(node, i, spNode, textBodyNode, pFontStyle, idx, type, w
         if (isRTL) {
             bullet += "white-space: nowrap ;direction:rtl";
         }
-        let isIE11 = !!window.MSInputMethodContext && !!document.documentMode;
+        let isIE11 = typeof window !== 'undefined' && typeof document !== 'undefined' &&
+            !!window.MSInputMethodContext &&
+            !!document.documentMode;
         let htmlBu = buChar;
         let useUnicodeFont = false;
         if (!isIE11 && !isWingdingsFont) {
@@ -5897,7 +6018,7 @@ function getNumTypeNum(numTyp, num) {
 async function genSpanElement(node, rIndex, pNode, textBodyNode, pFontStyle, slideLayoutSpNode, idx, type, rNodeLength, warpObj, isBullate) {
     let text_style = "";
     let lstStyle = textBodyNode["a:lstStyle"];
-    let slideMasterTextStyles = warpObj["slideMasterTextStyles"];
+    warpObj["slideMasterTextStyles"];
     let text = node["a:t"];
     let rtlColAttr = PPTXXmlUtils.getTextByPathList(textBodyNode, ["a:bodyPr", "attrs", "rtlCol"]);
     let wrapAttr = PPTXXmlUtils.getTextByPathList(textBodyNode, ["a:bodyPr", "attrs", "wrap"]);
@@ -6037,11 +6158,11 @@ async function genSpanElement(node, rIndex, pNode, textBodyNode, pFontStyle, sli
     let font_size = PPTXStyleUtils.getFontSize(node, textBodyNode, pFontStyle, lvl, type, warpObj);
     text_style += `font-size:${font_size};` +
         "font-family:" + PPTXStyleUtils.getFontType(node, type, warpObj, pFontStyle) + ";" +
-        "font-weight:" + PPTXStyleUtils.getFontBold(node, type, slideMasterTextStyles) + ";" +
-        "font-style:" + PPTXStyleUtils.getFontItalic(node, type, slideMasterTextStyles) + ";" +
-        "text-decoration:" + PPTXStyleUtils.getFontDecoration(node, type, slideMasterTextStyles) + ";" +
+        "font-weight:" + PPTXStyleUtils.getFontBold(node) + ";" +
+        "font-style:" + PPTXStyleUtils.getFontItalic(node) + ";" +
+        "text-decoration:" + PPTXStyleUtils.getFontDecoration(node) + ";" +
         "text-align:" + PPTXStyleUtils.getTextHorizontalAlign(node, pNode, type, warpObj) + ";" +
-        "vertical-align:" + PPTXStyleUtils.getTextVerticalAlign(node, type, slideMasterTextStyles) + ";";
+        "vertical-align:" + PPTXStyleUtils.getTextVerticalAlign(node) + ";";
     text_style += styleText;
     if (isRtlLan) {
         styleText += "direction:rtl;";
@@ -6161,12 +6282,13 @@ async function genTable(node, warpObj, shapeType) {
     let getTblPr = PPTXXmlUtils.getTextByPathList(node, ["a:graphic", "a:graphicData", "a:tbl", "a:tblPr"]);
     let getColsGrid = PPTXXmlUtils.getTextByPathList(node, ["a:graphic", "a:graphicData", "a:tbl", "a:tblGrid", "a:gridCol"]);
     let tblDir = "";
-    let firstRowAttr = getTblPr["attrs"]["firstRow"];
-    let firstColAttr = getTblPr["attrs"]["firstCol"];
-    let lastRowAttr = getTblPr["attrs"]["lastRow"];
-    let lastColAttr = getTblPr["attrs"]["lastCol"];
-    let bandRowAttr = getTblPr["attrs"]["bandRow"];
-    let bandColAttr = getTblPr["attrs"]["bandCol"];
+    const tblPrAttrs = getTblPr?.["attrs"] ?? {};
+    let firstRowAttr = tblPrAttrs["firstRow"];
+    let firstColAttr = tblPrAttrs["firstCol"];
+    let lastRowAttr = tblPrAttrs["lastRow"];
+    let lastColAttr = tblPrAttrs["lastCol"];
+    let bandRowAttr = tblPrAttrs["bandRow"];
+    let bandColAttr = tblPrAttrs["bandCol"];
     let tblStylAttrObj = {
         isFrstRowAttr: (firstRowAttr !== undefined && firstRowAttr == "1") ? 1 : 0,
         isFrstColAttr: (firstColAttr !== undefined && firstColAttr == "1") ? 1 : 0,
@@ -6177,7 +6299,7 @@ async function genTable(node, warpObj, shapeType) {
     };
     let thisTblStyle;
     const tblStylesRoot = warpObj.tableStyles || {};
-    const tbleStyleId = getTblPr["a:tableStyleId"];
+    const tbleStyleId = getTblPr?.["a:tableStyleId"];
     const tbleStylList = PPTXXmlUtils.getTextByPathList(tblStylesRoot, ["a:tblStyleLst", "a:tblStyle"]);
     const pickTblStyle = (styleId) => {
         if (styleId === undefined || tbleStylList === undefined) {
@@ -6241,10 +6363,7 @@ async function genTable(node, warpObj, shapeType) {
         PPTXXmlUtils.getSize(workingXfrmNode, undefined, undefined) +
         ` z-index: ${order};` +
         `${tbl_bgcolor}'>` + colgroupHtml;
-    let trNodes = tableNode["a:tr"];
-    if (trNodes.constructor !== Array) {
-        trNodes = [trNodes];
-    }
+    let trNodes = PPTXXmlUtils.toArray(tableNode?.["a:tr"]);
     const buildBorderCtx = (i, j, cellCount, cellSource) => {
         const regions = [];
         if (cellSource !== undefined)
@@ -6270,7 +6389,7 @@ async function genTable(node, warpObj, shapeType) {
     };
     let rowSpanAry = [];
     for (const i of trNodes.keys()) {
-        let rowHeightParam = trNodes[i]["attrs"]["h"];
+        let rowHeightParam = trNodes[i]?.["attrs"]?.["h"];
         let rowHeight = 0;
         let rowsStyl = "";
         if (rowHeightParam !== undefined) {
@@ -10021,7 +10140,7 @@ const PPTXShapeUtils = (function () {
             if (effectRefNode !== undefined) {
                 const effectIdx = PPTXXmlUtils.getTextByPathList(effectRefNode, ["attrs", "idx"]);
                 if (effectIdx !== undefined && warpObj["themeContent"] !== undefined) {
-                    let effectStyleLst = warpObj["themeContent"]["a:theme"]["a:themeElements"]["a:fmtScheme"]["a:effectStyleLst"]["a:effectStyle"];
+                    let effectStyleLst = PPTXXmlUtils.getTextByPathList(warpObj["themeContent"], ["a:theme", "a:themeElements", "a:fmtScheme", "a:effectStyleLst", "a:effectStyle"]);
                     if (effectStyleLst !== undefined) {
                         if (!Array.isArray(effectStyleLst)) {
                             effectStyleLst = [effectStyleLst];
@@ -13401,7 +13520,7 @@ const PPTXShapeUtils = (function () {
             }
             const svgHasShape = /<(path|rect|circle|ellipse|polygon|polyline|line)\b/.test(result);
             const divFill = svgHasShape ? "" : (await PPTXStyleUtils.getShapeFill(node, pNode, false, warpObj, source));
-            result += `<div class='block ${PPTXStyleUtils.getVerticalAlign(node, slideLayoutSpNode, slideMasterSpNode, type)} ${PPTXStyleUtils.getContentDir(node, type, warpObj)}' _id='${id}' _idx='${idx}' _type='${type}' _name='${name}' style='${PPTXXmlUtils.getPosition(workingXfrmNode, pNode, slideLayoutXfrmNode, slideMasterXfrmNode, sType)}${PPTXXmlUtils.getSize(workingXfrmNode, slideLayoutXfrmNode, slideMasterXfrmNode)}${divFill}${transform3dStyle} z-index: ${order};'${dataAttrs1}${animationAttrs}>`;
+            result += `<div class='block ${PPTXStyleUtils.getVerticalAlign(node, slideLayoutSpNode, slideMasterSpNode)} ${PPTXStyleUtils.getContentDir()}' _id='${id}' _idx='${idx}' _type='${type}' _name='${name}' style='${PPTXXmlUtils.getPosition(workingXfrmNode, pNode, slideLayoutXfrmNode, slideMasterXfrmNode, sType)}${PPTXXmlUtils.getSize(workingXfrmNode, slideLayoutXfrmNode, slideMasterXfrmNode)}${divFill}${transform3dStyle} z-index: ${order};'${dataAttrs1}${animationAttrs}>`;
             if (node["p:txBody"] !== undefined && (isUserDrawnBg === undefined || isUserDrawnBg === true)) {
                 if (type != "diagram" && type != "textBox") {
                     type = "shape";
@@ -13421,7 +13540,7 @@ const PPTXShapeUtils = (function () {
             if (animationData2) {
                 animationAttrs2 = ` data-animation='${JSON.stringify(animationData2)}'`;
             }
-            result += `<div class='block ${PPTXStyleUtils.getVerticalAlign(node, slideLayoutSpNode, slideMasterSpNode, type)} ${PPTXStyleUtils.getContentDir(node, type, warpObj)}' _id='${id}' _idx='${idx}' _type='${type}' _name='${name}' style='${PPTXXmlUtils.getPosition(workingXfrmNode, pNode, slideLayoutXfrmNode, slideMasterXfrmNode, sType)}${PPTXXmlUtils.getSize(workingXfrmNode, slideLayoutXfrmNode, slideMasterXfrmNode)} z-index: ${order};'${dataAttrs2}${animationAttrs2}>`;
+            result += `<div class='block ${PPTXStyleUtils.getVerticalAlign(node, slideLayoutSpNode, slideMasterSpNode)} ${PPTXStyleUtils.getContentDir()}' _id='${id}' _idx='${idx}' _type='${type}' _name='${name}' style='${PPTXXmlUtils.getPosition(workingXfrmNode, pNode, slideLayoutXfrmNode, slideMasterXfrmNode, sType)}${PPTXXmlUtils.getSize(workingXfrmNode, slideLayoutXfrmNode, slideMasterXfrmNode)} z-index: ${order};'${dataAttrs2}${animationAttrs2}>`;
             if (node["p:txBody"] !== undefined && (isUserDrawnBg === undefined || isUserDrawnBg === true)) {
                 if (type != "diagram" && type != "textBox") {
                     type = "shape";
@@ -13443,7 +13562,7 @@ const PPTXShapeUtils = (function () {
             if (animationData3) {
                 ` data-animation='${JSON.stringify(animationData3)}'`;
             }
-            result += `<div class='block ${PPTXStyleUtils.getVerticalAlign(node, slideLayoutSpNode, slideMasterSpNode, type)} ${PPTXStyleUtils.getContentDir(node, type, warpObj)}' _id='${id}' _idx='${idx}' _type='${type}' _name='${name}' style='${PPTXXmlUtils.getPosition(slideXfrmNode, pNode, slideLayoutXfrmNode, slideMasterXfrmNode, sType)}${PPTXXmlUtils.getSize(slideXfrmNode, slideLayoutXfrmNode, slideMasterXfrmNode)}${PPTXStyleUtils.getBorder(node, pNode, false, "shape", warpObj)}${await PPTXStyleUtils.getShapeFill(node, pNode, false, warpObj, source)} z-index: ${order};'${dataAttrs3}>`;
+            result += `<div class='block ${PPTXStyleUtils.getVerticalAlign(node, slideLayoutSpNode, slideMasterSpNode)} ${PPTXStyleUtils.getContentDir()}' _id='${id}' _idx='${idx}' _type='${type}' _name='${name}' style='${PPTXXmlUtils.getPosition(slideXfrmNode, pNode, slideLayoutXfrmNode, slideMasterXfrmNode, sType)}${PPTXXmlUtils.getSize(slideXfrmNode, slideLayoutXfrmNode, slideMasterXfrmNode)}${PPTXStyleUtils.getBorder(node, pNode, false, "shape", warpObj)}${await PPTXStyleUtils.getShapeFill(node, pNode, false, warpObj, source)} z-index: ${order};'${dataAttrs3}>`;
             if (node["p:txBody"] !== undefined && (isUserDrawnBg === undefined || isUserDrawnBg === true)) {
                 result += await PPTXTextUtils.genTextBody(node["p:txBody"], node, slideLayoutSpNode, slideMasterSpNode, type, idx, warpObj);
             }
@@ -13928,8 +14047,11 @@ async function genChart(node, warpObj, parentNode) {
     const dataAttrs = ` data-node-type="chart" data-off-x="${offX}" data-off-y="${offY}" data-ext-cx="${extCx}" data-ext-cy="${extCy}"`;
     const result = `<div id='chart${warpObj.chartId.value}' class='block content' style='${PPTXXmlUtils.getPosition(workingXfrmNode, parentNode || node, undefined, undefined)}${PPTXXmlUtils.getSize(workingXfrmNode, undefined, undefined)}` +
         ` z-index: ${order};'${dataAttrs}></div>`;
-    const rid = node["a:graphic"]["a:graphicData"]["c:chart"]["attrs"]["r:id"];
-    const refName = warpObj["slideResObj"][rid]["target"];
+    const rid = PPTXXmlUtils.getTextByPathList(node, ["a:graphic", "a:graphicData", "c:chart", "attrs", "r:id"]);
+    const refName = rid !== undefined ? warpObj["slideResObj"]?.[rid]?.["target"] : undefined;
+    if (!refName) {
+        return result;
+    }
     const content = await PPTXXmlUtils.readXmlFile(warpObj["zip"], refName);
     await hydrateChartCaches(warpObj["zip"], refName, content);
     if (!content) {
@@ -13973,6 +14095,30 @@ function collectChartEntries(chartSpace, chart, plotArea, warpObj) {
     const markerSymbol = firstSerNode
         ? PPTXXmlUtils.getTextByPathList(firstSerNode, ["c:marker", "c:symbol", "attrs", "val"])
         : undefined;
+    const gapWidth = chartTypeNode ? PPTXXmlUtils.getTextByPathList(chartTypeNode, ["c:gapWidth", "attrs", "val"]) : undefined;
+    const overlap = chartTypeNode ? PPTXXmlUtils.getTextByPathList(chartTypeNode, ["c:overlap", "attrs", "val"]) : undefined;
+    const dLblsNode = chartTypeNode ? PPTXXmlUtils.getTextByPathList(chartTypeNode, ["c:dLbls"]) : undefined;
+    const showVal = PPTXXmlUtils.getTextByPathList(dLblsNode, ["c:showVal", "attrs", "val"]);
+    let dataLabels;
+    if (dLblsNode && (showVal === "1" || showVal === "true")) {
+        dataLabels = {
+            showValue: true,
+            position: PPTXXmlUtils.getTextByPathList(dLblsNode, ["c:dLblPos", "attrs", "val"]),
+            numberFormat: PPTXXmlUtils.getTextByPathList(dLblsNode, ["c:numFmt", "attrs", "formatCode"])
+        };
+        const defRPr = PPTXXmlUtils.getTextByPathList(dLblsNode, ["c:txPr", "a:p", "a:pPr", "a:defRPr"]);
+        if (defRPr) {
+            const sz = PPTXXmlUtils.getTextByPathList(defRPr, ["attrs", "sz"]);
+            if (sz !== undefined)
+                dataLabels.fontSize = Number(sz) / 100 * FONT_SIZE_FACTOR;
+            const typeface = PPTXXmlUtils.getTextByPathList(defRPr, ["a:latin", "attrs", "typeface"]);
+            if (typeface)
+                dataLabels.fontFamily = fontFamilyStack(String(typeface));
+            const clr = PPTXXmlUtils.getTextByPathList(defRPr, ["a:solidFill", "a:srgbClr", "attrs", "val"]);
+            if (clr)
+                dataLabels.color = `#${clr}`;
+        }
+    }
     let dataPointStyles = [];
     if (chartType && plotArea[chartType]["c:ser"]) {
         const serArray = Array.isArray(plotArea[chartType]["c:ser"])
@@ -14018,6 +14164,9 @@ function collectChartEntries(chartSpace, chart, plotArea, warpObj) {
         holeSize: holeSize !== undefined && holeSize !== "" ? Number(holeSize) : undefined,
         smooth: smoothVal !== undefined ? smoothVal !== "0" : undefined,
         marker: markerSymbol !== undefined ? markerSymbol !== "none" : undefined,
+        gapWidth: gapWidth !== undefined && gapWidth !== "" ? Number(gapWidth) : undefined,
+        overlap: overlap !== undefined && overlap !== "" ? Number(overlap) : undefined,
+        dataLabels,
         dataPointStyles: dataPointStyles,
         title: chartTitleObj.style
     };
@@ -14270,6 +14419,7 @@ function processMsgQueue(queue, result) {
                     type: chartObj.chartType,
                     data: chartObj.chartData,
                     style: chartObj.style,
+                    dataLabels: chartObj.style?.dataLabels,
                     title: chartObj.title
                 });
             }
@@ -14444,10 +14594,20 @@ async function genDiagram(node, wrapObj, source, shapeType, settings, parentNode
     return `<div class='block diagram-content' style='${position}${size}'${dataAttrs}>${result}</div>`;
 }
 function indexNodes(content) {
+    const empty = () => ({ idTable: {}, idxTable: {}, typeTable: {} });
     if (!content)
-        return {};
-    const keys = Object.keys(content);
-    const spTreeNode = content[keys[0]]['p:cSld']['p:spTree'];
+        return empty();
+    let spTreeNode;
+    for (const key of Object.keys(content)) {
+        const root = content[key];
+        if (!root || typeof root !== 'object')
+            continue;
+        spTreeNode = PPTXXmlUtils.getChildByLocalName(PPTXXmlUtils.getChildByLocalName(root, 'cSld'), 'spTree');
+        if (spTreeNode)
+            break;
+    }
+    if (!spTreeNode || typeof spTreeNode !== 'object' || Array.isArray(spTreeNode))
+        return empty();
     const idTable = {};
     const idxTable = {};
     const typeTable = {};
@@ -14458,7 +14618,7 @@ function indexNodes(content) {
         const targetNode = spTreeNode[key];
         if (Array.isArray(targetNode)) {
             for (const node of targetNode) {
-                const nvSpPrNode = node['p:nvSpPr'];
+                const nvSpPrNode = node?.['p:nvSpPr'];
                 const id = PPTXXmlUtils.getTextByPathList(nvSpPrNode, ['p:cNvPr', 'attrs', 'id']);
                 const idx = PPTXXmlUtils.getTextByPathList(nvSpPrNode, ['p:nvPr', 'p:ph', 'attrs', 'idx']);
                 const type = PPTXXmlUtils.getTextByPathList(nvSpPrNode, ['p:nvPr', 'p:ph', 'attrs', 'type']);
@@ -14471,7 +14631,7 @@ function indexNodes(content) {
             }
         }
         else {
-            const nvSpPrNode = targetNode['p:nvSpPr'];
+            const nvSpPrNode = targetNode?.['p:nvSpPr'];
             const id = PPTXXmlUtils.getTextByPathList(nvSpPrNode, ['p:cNvPr', 'attrs', 'id']);
             const idx = PPTXXmlUtils.getTextByPathList(nvSpPrNode, ['p:nvPr', 'p:ph', 'attrs', 'idx']);
             const type = PPTXXmlUtils.getTextByPathList(nvSpPrNode, ['p:nvPr', 'p:ph', 'attrs', 'type']);
@@ -14522,20 +14682,27 @@ async function processGroupSpNode(node, parentNode, wrapObj, source, settings) {
     let rotate = 0;
     let x = 0, y = 0, cx = 0, cy = 0;
     let childX = 0, childY = 0, childCx = 0, childCy = 0;
+    const toPx = (value, fallback = 0) => {
+        const n = Math.round(parseInt(String(value)) * SLIDE_FACTOR$1 * 100) / 100;
+        return isNaN(n) ? fallback : n;
+    };
     if (xfrmNode !== undefined) {
-        x = Math.round(parseInt(xfrmNode['a:off'].attrs.x) * SLIDE_FACTOR$1 * 100) / 100;
-        y = Math.round(parseInt(xfrmNode['a:off'].attrs.y) * SLIDE_FACTOR$1 * 100) / 100;
+        const offAttrs = xfrmNode['a:off']?.attrs ?? {};
+        x = toPx(offAttrs.x);
+        y = toPx(offAttrs.y);
         let parentChOffX = 0, parentChOffY = 0;
         if (parentNode !== undefined) {
             const parentGrpXfrmNode = PPTXXmlUtils.getTextByPathList(parentNode, ['p:grpSpPr', 'a:xfrm']);
-            if (parentGrpXfrmNode !== undefined && parentGrpXfrmNode['a:chOff'] !== undefined && parentGrpXfrmNode['a:chOff'].attrs !== undefined) {
-                parentChOffX = Math.round(parseInt(parentGrpXfrmNode['a:chOff'].attrs.x) * SLIDE_FACTOR$1 * 100) / 100;
-                parentChOffY = Math.round(parseInt(parentGrpXfrmNode['a:chOff'].attrs.y) * SLIDE_FACTOR$1 * 100) / 100;
+            const parentChOff = parentGrpXfrmNode?.['a:chOff']?.attrs;
+            if (parentChOff !== undefined) {
+                parentChOffX = toPx(parentChOff.x);
+                parentChOffY = toPx(parentChOff.y);
             }
         }
-        if (xfrmNode['a:chOff'] !== undefined && xfrmNode['a:chOff'].attrs !== undefined) {
-            childX = Math.round(parseInt(xfrmNode['a:chOff'].attrs.x) * SLIDE_FACTOR$1 * 100) / 100;
-            childY = Math.round(parseInt(xfrmNode['a:chOff'].attrs.y) * SLIDE_FACTOR$1 * 100) / 100;
+        const chOffAttrs = xfrmNode['a:chOff']?.attrs;
+        if (chOffAttrs !== undefined) {
+            childX = toPx(chOffAttrs.x, x);
+            childY = toPx(chOffAttrs.y, y);
         }
         else {
             childX = x;
@@ -14547,17 +14714,19 @@ async function processGroupSpNode(node, parentNode, wrapObj, source, settings) {
             x = x - parentChOffX;
             y = y - parentChOffY;
         }
-        cx = Math.round(parseInt(xfrmNode['a:ext'].attrs.cx) * SLIDE_FACTOR$1 * 100) / 100;
-        cy = Math.round(parseInt(xfrmNode['a:ext'].attrs.cy) * SLIDE_FACTOR$1 * 100) / 100;
-        if (xfrmNode['a:chExt'] !== undefined && xfrmNode['a:chExt'].attrs !== undefined) {
-            childCx = Math.round(parseInt(xfrmNode['a:chExt'].attrs.cx) * SLIDE_FACTOR$1 * 100) / 100;
-            childCy = Math.round(parseInt(xfrmNode['a:chExt'].attrs.cy) * SLIDE_FACTOR$1 * 100) / 100;
+        const extAttrs = xfrmNode['a:ext']?.attrs ?? {};
+        cx = toPx(extAttrs.cx);
+        cy = toPx(extAttrs.cy);
+        const chExtAttrs = xfrmNode['a:chExt']?.attrs;
+        if (chExtAttrs !== undefined) {
+            childCx = toPx(chExtAttrs.cx, cx);
+            childCy = toPx(chExtAttrs.cy, cy);
         }
         else {
             childCx = cx;
             childCy = cy;
         }
-        rotate = parseInt(xfrmNode.attrs.rot) || 0;
+        rotate = parseInt(xfrmNode.attrs?.rot) || 0;
         let rotationStyle = '';
         if (childCx > cx || childCy > cy) {
             const scaleX = childCx > 0 ? cx / childCx : 1;
@@ -14676,17 +14845,17 @@ async function processSpNode(node, parentNode, wrapObj, source, shapeType, setti
     let slideLayoutSpNode;
     let slideMasterSpNode;
     if (idx !== undefined) {
-        slideLayoutSpNode = wrapObj.slideLayoutTables.idxTable[idx];
+        slideLayoutSpNode = wrapObj.slideLayoutTables?.idxTable?.[idx];
         if (type !== undefined) {
-            slideMasterSpNode = wrapObj.slideMasterTables.typeTable[type];
+            slideMasterSpNode = wrapObj.slideMasterTables?.typeTable?.[type];
         }
         else {
-            slideMasterSpNode = wrapObj.slideMasterTables.idxTable[idx];
+            slideMasterSpNode = wrapObj.slideMasterTables?.idxTable?.[idx];
         }
     }
     else if (type !== undefined) {
-        slideLayoutSpNode = wrapObj.slideLayoutTables.typeTable[type];
-        slideMasterSpNode = wrapObj.slideMasterTables.typeTable[type];
+        slideLayoutSpNode = wrapObj.slideLayoutTables?.typeTable?.[type];
+        slideMasterSpNode = wrapObj.slideMasterTables?.typeTable?.[type];
     }
     if (type === undefined) {
         const txBoxVal = PPTXXmlUtils.getTextByPathList(node, ['p:nvSpPr', 'p:cNvSpPr', 'attrs', 'txBox']);
@@ -14706,14 +14875,12 @@ async function processSpNode(node, parentNode, wrapObj, source, shapeType, setti
 async function processCxnSpNode(node, parentNode, wrapObj, source, shapeType, settings) {
     if (!node)
         return '';
-    const id = node['p:nvCxnSpPr']['p:cNvPr'].attrs.id;
-    const name = node['p:nvCxnSpPr']['p:cNvPr'].attrs.name;
-    const idx = node['p:nvCxnSpPr']['p:nvPr']['p:ph'] === undefined
-        ? undefined
-        : node['p:nvCxnSpPr']['p:nvPr']['p:ph'].attrs.idx;
-    const type = node['p:nvCxnSpPr']['p:nvPr']['p:ph'] === undefined
-        ? undefined
-        : node['p:nvCxnSpPr']['p:nvPr']['p:ph'].attrs.type;
+    const cNvPrAttrs = PPTXXmlUtils.getTextByPathList(node, ['p:nvCxnSpPr', 'p:cNvPr', 'attrs']) ?? {};
+    const phAttrs = PPTXXmlUtils.getTextByPathList(node, ['p:nvCxnSpPr', 'p:nvPr', 'p:ph', 'attrs']) ?? {};
+    const id = cNvPrAttrs.id;
+    const name = cNvPrAttrs.name;
+    const idx = phAttrs.idx;
+    const type = phAttrs.type;
     const order = node.attrs?.order;
     return await PPTXShapeUtils.genShape(node, parentNode, undefined, undefined, id, name, idx, type, order, wrapObj, undefined, shapeType, source, settings);
 }
@@ -14972,7 +15139,7 @@ async function getBackground(wrapObj, slideSize, index, settings) {
     const nodesSldLayout = PPTXXmlUtils.getTextByPathList(slideLayoutContent, ['p:sldLayout', 'p:cSld', 'p:spTree']);
     const nodesSldMaster = PPTXXmlUtils.getTextByPathList(slideMasterContent, ['p:sldMaster', 'p:cSld', 'p:spTree']);
     const showMasterSp = PPTXXmlUtils.getTextByPathList(slideLayoutContent, ['p:sldLayout', 'attrs', 'showMasterSp']);
-    const bgColor = await PPTXStyleUtils.getSlideBackgroundFill(wrapObj, index);
+    const bgColor = await PPTXStyleUtils.getSlideBackgroundFill(wrapObj);
     let result = `<div class='slide-background-${index}' style='width:${slideSize.width}px; height:${slideSize.height}px;${bgColor}'>`;
     if (nodesSldLayout !== undefined) {
         for (const nodeKey in nodesSldLayout) {
@@ -22962,7 +23129,7 @@ async function extractTheme(zip) {
     }
 }
 
-var baseLayoutCss = ".slide {\n\twidth: 100%;\n\t/*max-width: 920px;*/\n\theight: 690px;\n\tposition: relative;\n\t/* background-color: #EFEFEF; */\n\ttext-align: center;\n\tborder-radius: 10px;\n\t/* box-shadow: 1px 1px 3px #AAA; */\n\toverflow: hidden;\n\t/*transform: scale(0.85);*/\n}\n\n.slide div.block {\n\tposition: absolute;\n\ttop: 0px;\n\tleft: 0px;\n\twidth: 100%;\n}\n\n.slide div.content {\n\tdisplay: flex;\n\tflex-direction: column;\n\t/*\n\tjustify-content: center;\n\talign-items: flex-end;\n\t*/\n}\n\n.slide div.v-up {\n\tjustify-content: flex-start;\n}\n.slide div.v-mid {\n\tjustify-content: center;\n}\n.slide div.v-down {\n\tjustify-content: flex-end;\n}\n\n.slide div.h-left {\n\talign-items: flex-start;\n\ttext-align: left;\n}\n.slide div.h-mid {\n\talign-items: center;\n\tjustify-content: center;\n\ttext-align: center;\n}\n.slide div.h-right {\n\talign-items: flex-end;\n\ttext-align: right;\n}\n\n.slide div.up-left {\n\tjustify-content: flex-start;\n\talign-items: flex-start;\n\ttext-align: left;\n}\n.slide div.up-center {\n\tjustify-content: flex-start;\n\talign-items: center;\n}\n.slide div.up-right {\n\tjustify-content: flex-start;\n\talign-items: flex-end;\n}\n.slide div.center-left {\n\tjustify-content: center;\n\talign-items: flex-start;\n\ttext-align: left;\n}\n.slide div.center-center {\n\tjustify-content: center;\n\talign-items: center;\n}\n.slide div.center-right {\n\tjustify-content: center;\n\talign-items: flex-end;\n}\n.slide div.down-left {\n\tjustify-content: flex-end;\n\talign-items: flex-start;\n\ttext-align: left;\n}\n.slide div.down-center {\n\tjustify-content: flex-end;\n\talign-items: center;\n}\n.slide div.down-right {\n\tjustify-content: flex-end;\n\talign-items: flex-end;\n}\n\n\n.slide li.slide {\n\tmargin: 10px 0px;\n\tfont-size: 18px;\n}\n\n.slide table {\n\tposition: absolute;\n}\n\n.slide svg.drawing {\n\tposition: absolute;\n\toverflow: visible;\n}\n\n/* 修复特定的background-color: inherit问题，只针对有问题的元素 */\n.slide div[style*=\"background-color: inherit\"] {\n\tbackground-color: transparent !important;\n}\n\n/* 针对包含无效边框样式的问题元素 */\n.slide div[style*=\"pxsolidhidden\"] {\n\tborder: none !important;\n}\n\n/* 处理文本换行符 */\n.slide .line-break-br {\n\tdisplay: inline;\n}\n.slide .line-break-br::before {\n\tcontent: \"\\A\";\n\twhite-space: pre;\n}\n\n/*\n#pptx-thumb {\n\tmin-width: 240px;\n\theight: 180px;\n}\n*/";
+var baseLayoutCss = "/*\r\n * PPTX 常用箭头符号：中文楷体等字体的 U+2191/U+2193 字形常被画成细竖线（看起来像 \"1\"），\r\n * 与 Office/其它查看器差异明显。用本地符号字体按 unicode-range 精确覆盖这些码位，\r\n * 中文与其它字符仍走文档指定字体。\r\n */\r\n@font-face {\r\n\tfont-family: 'pptx-symbol';\r\n\tsrc: local('Cambria Math'), local('Segoe UI Symbol'), local('Arial Unicode MS'), local('DejaVu Sans'), local('Arial');\r\n\tunicode-range: U+2190-21FF;\r\n}\r\n\r\n/* 楷体里的西文/数字：macOS Kaiti SC 自带手写斜体，Windows STKaiti 却是直立衬线数字。\r\n   用本地 Segoe Script 覆盖 ASCII 码位，保持中文仍走楷体。 */\r\n@font-face {\r\n\tfont-family: 'pptx-kaiti-latin';\r\n\tsrc: local('Segoe Script'), local('Segoe Print'), local('Kaiti SC');\r\n\tfont-weight: 400;\r\n\tunicode-range: U+0020-007E;\r\n}\r\n@font-face {\r\n\tfont-family: 'pptx-kaiti-latin';\r\n\tsrc: local('Segoe Script Bold'), local('Segoe Print Bold'), local('Segoe Script'), local('Kaiti SC');\r\n\tfont-weight: 700;\r\n\tunicode-range: U+0020-007E;\r\n}\r\n\r\n/* 让直接写 font-family:'Kaiti SC' 的旧产物/自定义样式也能在本机命中华文楷体；\r\n   Mac 上优先用系统自带的 Kaiti SC，Windows 落到 STKaiti。排除箭头码位，\r\n   保留上面的 pptx-symbol 覆盖。 */\r\n@font-face {\r\n\tfont-family: 'Kaiti SC';\r\n\tsrc: local('Kaiti SC'), local('STKaiti'), local('KaiTi');\r\n\tunicode-range: U+0000-218F, U+2200-FFFF;\r\n}\r\n\r\n/* macOS 宋体/黑体在 Windows 上的等价字体（仅本地查找，不下载） */\r\n@font-face {\r\n\tfont-family: 'Songti SC';\r\n\tsrc: local('Songti SC'), local('STSong'), local('SimSun');\r\n}\r\n@font-face {\r\n\tfont-family: 'Heiti SC';\r\n\tsrc: local('Heiti SC'), local('STHeiti'), local('SimHei'), local('Microsoft YaHei');\r\n}\r\n\r\n.slide {\r\n\twidth: 100%;\r\n\t/*max-width: 920px;*/\r\n\theight: 690px;\r\n\tposition: relative;\r\n\t/* background-color: #EFEFEF; */\r\n\ttext-align: center;\r\n\tborder-radius: 10px;\r\n\t/* box-shadow: 1px 1px 3px #AAA; */\r\n\toverflow: hidden;\r\n\t/*transform: scale(0.85);*/\r\n}\r\n\r\n.slide div.block {\r\n\tposition: absolute;\r\n\ttop: 0px;\r\n\tleft: 0px;\r\n\twidth: 100%;\r\n}\r\n\r\n.slide div.content {\r\n\tdisplay: flex;\r\n\tflex-direction: column;\r\n\t/*\r\n\tjustify-content: center;\r\n\talign-items: flex-end;\r\n\t*/\r\n}\r\n\r\n.slide div.v-up {\r\n\tjustify-content: flex-start;\r\n}\r\n.slide div.v-mid {\r\n\tjustify-content: center;\r\n}\r\n.slide div.v-down {\r\n\tjustify-content: flex-end;\r\n}\r\n\r\n.slide div.h-left {\r\n\talign-items: flex-start;\r\n\ttext-align: left;\r\n}\r\n.slide div.h-mid {\r\n\talign-items: center;\r\n\tjustify-content: center;\r\n\ttext-align: center;\r\n}\r\n.slide div.h-right {\r\n\talign-items: flex-end;\r\n\ttext-align: right;\r\n}\r\n\r\n.slide div.up-left {\r\n\tjustify-content: flex-start;\r\n\talign-items: flex-start;\r\n\ttext-align: left;\r\n}\r\n.slide div.up-center {\r\n\tjustify-content: flex-start;\r\n\talign-items: center;\r\n}\r\n.slide div.up-right {\r\n\tjustify-content: flex-start;\r\n\talign-items: flex-end;\r\n}\r\n.slide div.center-left {\r\n\tjustify-content: center;\r\n\talign-items: flex-start;\r\n\ttext-align: left;\r\n}\r\n.slide div.center-center {\r\n\tjustify-content: center;\r\n\talign-items: center;\r\n}\r\n.slide div.center-right {\r\n\tjustify-content: center;\r\n\talign-items: flex-end;\r\n}\r\n.slide div.down-left {\r\n\tjustify-content: flex-end;\r\n\talign-items: flex-start;\r\n\ttext-align: left;\r\n}\r\n.slide div.down-center {\r\n\tjustify-content: flex-end;\r\n\talign-items: center;\r\n}\r\n.slide div.down-right {\r\n\tjustify-content: flex-end;\r\n\talign-items: flex-end;\r\n}\r\n\r\n\r\n.slide li.slide {\r\n\tmargin: 10px 0px;\r\n\tfont-size: 18px;\r\n}\r\n\r\n.slide table {\r\n\tposition: absolute;\r\n}\r\n\r\n.slide svg.drawing {\r\n\tposition: absolute;\r\n\toverflow: visible;\r\n}\r\n\r\n/* 修复特定的background-color: inherit问题，只针对有问题的元素 */\r\n.slide div[style*=\"background-color: inherit\"] {\r\n\tbackground-color: transparent !important;\r\n}\r\n\r\n/* 针对包含无效边框样式的问题元素 */\r\n.slide div[style*=\"pxsolidhidden\"] {\r\n\tborder: none !important;\r\n}\r\n\r\n/* 处理文本换行符 */\r\n.slide .line-break-br {\r\n\tdisplay: inline;\r\n}\r\n.slide .line-break-br::before {\r\n\tcontent: \"\\A\";\r\n\twhite-space: pre;\r\n}\r\n\r\n/*\r\n#pptx-thumb {\r\n\tmin-width: 240px;\r\n\theight: 180px;\r\n}\r\n*/";
 
 const LAYOUT_TYPES = new Set([
     'list', 'process', 'hierarchy', 'cycle', 'pyramid', 'matrix', 'venn'
@@ -23675,23 +23842,6 @@ function rotatePoint(px, py, cx, cy, deg) {
 const ptToPx = (pt) => (Number(pt) || 0) * FONT_SIZE_FACTOR;
 const pxToPt = (px) => (Number(px) || 0) / FONT_SIZE_FACTOR;
 const inToPx = (i) => (Number(i) || 0) * DPI;
-
-function escapeHtml(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-function stripDataUrl(dataUrl) {
-    if (typeof dataUrl !== 'string')
-        return '';
-    const i = dataUrl.indexOf(',');
-    return i >= 0 ? dataUrl.slice(i + 1) : dataUrl;
-}
-function extOfDataUrl(dataUrl, fallback = 'png') {
-    const m = /^data:image\/([a-zA-Z0-9.+-]+)/.exec(String(dataUrl || ''));
-    if (!m)
-        return fallback;
-    const e = m[1].toLowerCase();
-    return e === 'jpeg' ? 'jpg' : e === 'svg+xml' ? 'svg' : e;
-}
 
 const uid = (p = 'e') => `${p}_${Math.random().toString(36).slice(2, 9)}${(Date.now() % 46656).toString(36)}`;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -27327,7 +27477,7 @@ async function parsePPTXInternal(zip, msgQueue, settings, chartId, styleTable, d
         let fileNameNoPath = "";
         if (filename.includes("/")) {
             const pathParts = filename.split("/");
-            fileNameNoPath = pathParts.pop();
+            fileNameNoPath = pathParts.pop() ?? "";
         }
         else {
             fileNameNoPath = filename;
@@ -27339,7 +27489,33 @@ async function parsePPTXInternal(zip, msgQueue, settings, chartId, styleTable, d
             fileNameNoExt = nameParts.join(".");
         }
         const slideNumber = i + 1;
-        const slideData = await processSingleSlideStructured(zip, filename, i, slideSize, msgQueue, settings, chartId, styleTable, defaultTextStyle);
+        let slideData;
+        try {
+            slideData = await processSingleSlideStructured(zip, filename, i, slideSize, msgQueue, settings, chartId, styleTable, defaultTextStyle);
+        }
+        catch (e) {
+            settings.callbacks?.onError?.({
+                type: "slide_error",
+                message: `Failed to parse slide ${slideNumber} (${filename}): ${String(e)}`
+            });
+            slideData = {
+                slideContent: {},
+                slideLayoutTables: { idTable: {}, idxTable: {}, typeTable: {} },
+                slideMasterTables: { idTable: {}, idxTable: {}, typeTable: {} },
+                slideResObj: {},
+                layoutResObj: {},
+                masterResObj: {},
+                themeResObj: {},
+                diagramResObj: {},
+                defaultTextStyle: slideSize.defaultTextStyle || defaultTextStyle,
+                styleTable,
+                chartId,
+                msgQueue,
+                bulletCounter: {},
+                slideSize,
+                index: i
+            };
+        }
         try {
             const resObj = slideData.slideResObj || {};
             const commentEntry = Object.values(resObj).find((e) => e && e.type === 'comments');
@@ -27367,6 +27543,28 @@ async function parsePPTXInternal(zip, msgQueue, settings, chartId, styleTable, d
         customProps,
         executionTime: dateAfter.getTime() - dateBefore.getTime()
     };
+}
+function relsPathFor(partPath) {
+    const slash = partPath.lastIndexOf('/');
+    const dir = slash === -1 ? '' : partPath.slice(0, slash + 1);
+    const name = slash === -1 ? partPath : partPath.slice(slash + 1);
+    return `${dir}_rels/${name}.rels`;
+}
+async function readRels(zip, partPath) {
+    if (!partPath)
+        return [];
+    const content = await PPTXXmlUtils.readXmlFile(zip, relsPathFor(partPath));
+    const root = PPTXXmlUtils.getChildByLocalName(content, 'Relationships');
+    return PPTXXmlUtils.toArray(PPTXXmlUtils.getChildByLocalName(root, 'Relationship'));
+}
+function getSpTree(content) {
+    const sld = PPTXXmlUtils.getChildByLocalName(content, 'sld');
+    const cSld = PPTXXmlUtils.getChildByLocalName(sld, 'cSld');
+    const tree = PPTXXmlUtils.getChildByLocalName(cSld, 'spTree');
+    return (tree && typeof tree === 'object' && !Array.isArray(tree)) ? tree : {};
+}
+function relAttrs(rel) {
+    return (rel?.['attrs'] ?? {});
 }
 function resolveRelTargetFromRels(relsPath, target) {
     if (!target)
@@ -27397,14 +27595,14 @@ async function orderSlidesBySldIdLst(zip, slideFiles) {
         if (!presFile)
             return slideFiles;
         const presText = await presFile.async('string');
-        const lstMatch = presText.match(/<p:sldIdLst>([\s\S]*?)<\/p:sldIdLst>/);
+        const lstMatch = presText.match(/<(?:[\w-]+:)?sldIdLst\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?sldIdLst>/);
         if (!lstMatch)
             return slideFiles;
         const relIds = [];
-        const sldIdRe = /<p:sldId\s+([^>]*?)\/>/g;
+        const sldIdRe = /<(?:[\w-]+:)?sldId\s+([^>]*?)\/?>/g;
         let m;
         while ((m = sldIdRe.exec(lstMatch[1])) !== null) {
-            const idMatch = m[1].match(/r:id="([^"]*)"/);
+            const idMatch = m[1].match(/[\w-]+:id="([^"]*)"/) || m[1].match(/(?:^|\s)id="([^"]*)"/);
             if (idMatch)
                 relIds.push(idMatch[1]);
         }
@@ -27414,7 +27612,7 @@ async function orderSlidesBySldIdLst(zip, slideFiles) {
         const relsFile = zip.file('ppt/_rels/presentation.xml.rels');
         if (relsFile) {
             const relsText = await relsFile.async('string');
-            const relRe = /<Relationship\s+([^>]*?)\/?>/g;
+            const relRe = /<(?:[\w-]+:)?Relationship\s+([^>]*?)\/?>/g;
             while ((m = relRe.exec(relsText)) !== null) {
                 const id = (m[1].match(/Id="([^"]*)"/) || [])[1];
                 const tgt = (m[1].match(/Target="([^"]*)"/) || [])[1];
@@ -27448,169 +27646,113 @@ async function orderSlidesBySldIdLst(zip, slideFiles) {
     }
 }
 async function processSingleSlideStructured(zip, slideFileName, index, slideSize, msgQueue, settings, chartId, styleTable, defaultTextStyle) {
-    const resName = `${slideFileName.replace("slides/slide", "slides/_rels/slide")}.rels`;
-    const resContent = await PPTXXmlUtils.readXmlFile(zip, resName);
-    const relationshipArray = resContent.Relationships.Relationship;
+    const resName = relsPathFor(slideFileName);
+    const slideRels = await readRels(zip, slideFileName);
+    const REL_BASE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
     let layoutFilename = "";
     let diagramFilename = "";
     let notesFilename = "";
     const slideResObj = {};
-    if (Array.isArray(relationshipArray)) {
-        for (const rel of relationshipArray) {
-            const relType = rel.attrs.Type;
-            const target = resolveRelTargetFromRels(resName, rel.attrs.Target);
-            switch (relType) {
-                case "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout":
-                    layoutFilename = target;
-                    break;
-                case "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing":
-                    diagramFilename = target;
-                    slideResObj[rel.attrs.Id] = {
-                        type: relType.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                        target
-                    };
-                    break;
-                case "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide":
-                    notesFilename = target;
-                    break;
-                default:
-                    slideResObj[rel.attrs.Id] = {
-                        type: relType.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                        target
-                    };
-            }
+    for (const rel of slideRels) {
+        const { Id, Type: relType = "", Target: relTarget } = relAttrs(rel);
+        if (!relTarget)
+            continue;
+        const target = resolveRelTargetFromRels(resName, relTarget);
+        const shortType = String(relType).replace(REL_BASE, "");
+        switch (relType) {
+            case REL_BASE + "slideLayout":
+                layoutFilename = target;
+                break;
+            case "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing":
+                diagramFilename = target;
+                if (Id)
+                    slideResObj[Id] = { type: shortType, target };
+                break;
+            case REL_BASE + "notesSlide":
+                notesFilename = target;
+                break;
+            default:
+                if (Id)
+                    slideResObj[Id] = { type: shortType, target };
         }
     }
-    else {
-        const relType = relationshipArray.attrs.Type;
-        const target = resolveRelTargetFromRels(resName, relationshipArray.attrs.Target);
-        if (relType === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout") {
-            layoutFilename = target;
-        }
-        else if (relType === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide") {
-            notesFilename = target;
-        }
-        else if (relType === "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing") {
-            diagramFilename = target;
-            slideResObj[relationshipArray.attrs.Id] = {
-                type: relType.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                target: target
-            };
-        }
-        else {
-            layoutFilename = target;
+    if (!layoutFilename) {
+        for (const rel of slideRels) {
+            const { Id, Target: relTarget } = relAttrs(rel);
+            if (relTarget && /slideLayouts\//.test(relTarget) && !slideResObj[Id]) {
+                layoutFilename = resolveRelTargetFromRels(resName, relTarget);
+                break;
+            }
         }
     }
     const slideLayoutContent = await PPTXXmlUtils.readXmlFile(zip, layoutFilename);
     const slideLayoutTables = PPTXNodeUtils.indexNodes(slideLayoutContent);
-    const layoutColorOverride = PPTXXmlUtils.getTextByPathList(slideLayoutContent, ["p:sldLayout", "p:clrMapOvr", "a:overrideClrMapping"]);
-    if (layoutColorOverride !== undefined) {
-        layoutColorOverride.attrs;
-    }
-    const slideLayoutResFilename = `${layoutFilename.replace("slideLayouts/slideLayout", "slideLayouts/_rels/slideLayout")}.rels`;
-    const slideLayoutResContent = await PPTXXmlUtils.readXmlFile(zip, slideLayoutResFilename);
-    const layoutRelArray = slideLayoutResContent.Relationships.Relationship;
+    const slideLayoutResFilename = relsPathFor(layoutFilename);
     let masterFilename = "";
     const layoutResObj = {};
-    if (Array.isArray(layoutRelArray)) {
-        for (const rel of layoutRelArray) {
-            const relType = rel.attrs.Type;
-            const target = resolveRelTargetFromRels(slideLayoutResFilename, rel.attrs.Target);
-            if (relType === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster") {
-                masterFilename = target;
-            }
-            else {
-                layoutResObj[rel.attrs.Id] = {
-                    type: relType.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                    target
-                };
-            }
+    for (const rel of await readRels(zip, layoutFilename)) {
+        const { Id, Type: relType = "", Target: relTarget } = relAttrs(rel);
+        if (!relTarget)
+            continue;
+        const target = resolveRelTargetFromRels(slideLayoutResFilename, relTarget);
+        if (relType === REL_BASE + "slideMaster" || /slideMasters\//.test(relTarget)) {
+            masterFilename = target;
         }
-    }
-    else {
-        masterFilename = resolveRelTargetFromRels(slideLayoutResFilename, layoutRelArray.attrs.Target);
+        else if (Id) {
+            layoutResObj[Id] = { type: String(relType).replace(REL_BASE, ""), target };
+        }
     }
     const slideMasterContent = await PPTXXmlUtils.readXmlFile(zip, masterFilename);
     const slideMasterTextStyles = PPTXXmlUtils.getTextByPathList(slideMasterContent, ["p:sldMaster", "p:txStyles"]);
     const slideMasterTables = PPTXNodeUtils.indexNodes(slideMasterContent);
-    const slideMasterResFilename = `${masterFilename.replace("slideMasters/slideMaster", "slideMasters/_rels/slideMaster")}.rels`;
-    const slideMasterResContent = await PPTXXmlUtils.readXmlFile(zip, slideMasterResFilename);
-    const masterRelArray = slideMasterResContent.Relationships.Relationship;
+    const slideMasterResFilename = relsPathFor(masterFilename);
     let themeFilename = "";
     const masterResObj = {};
-    if (Array.isArray(masterRelArray)) {
-        for (const rel of masterRelArray) {
-            const relType = rel.attrs.Type;
-            const target = resolveRelTargetFromRels(slideMasterResFilename, rel.attrs.Target);
-            if (relType === "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme") {
-                themeFilename = target;
-            }
-            else {
-                masterResObj[rel.attrs.Id] = {
-                    type: relType.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                    target
-                };
-            }
+    for (const rel of await readRels(zip, masterFilename)) {
+        const { Id, Type: relType = "", Target: relTarget } = relAttrs(rel);
+        if (!relTarget)
+            continue;
+        const target = resolveRelTargetFromRels(slideMasterResFilename, relTarget);
+        if (relType === REL_BASE + "theme" || /\/theme\d*\.xml$/.test(relTarget)) {
+            themeFilename = target;
         }
-    }
-    else {
-        themeFilename = resolveRelTargetFromRels(slideMasterResFilename, masterRelArray.attrs.Target);
+        else if (Id) {
+            masterResObj[Id] = { type: String(relType).replace(REL_BASE, ""), target };
+        }
     }
     let themeContent;
     const themeResObj = {};
-    if (themeFilename !== undefined) {
-        const themeName = themeFilename.split("/").pop();
-        const themeResFileName = `${themeFilename.replace(String(themeName), `_rels/${themeName}`)}.rels`;
+    if (themeFilename) {
+        const themeResFileName = relsPathFor(themeFilename);
         themeContent = await PPTXXmlUtils.readXmlFile(zip, themeFilename);
-        const themeResContent = await PPTXXmlUtils.readXmlFile(zip, themeResFileName);
-        if (themeResContent !== null) {
-            const themeRelArray = themeResContent.Relationships.Relationship;
-            if (themeRelArray !== undefined) {
-                if (Array.isArray(themeRelArray)) {
-                    for (const rel of themeRelArray) {
-                        themeResObj[rel.attrs.Id] = {
-                            type: rel.attrs.Type.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                            target: resolveRelTargetFromRels(themeResFileName, rel.attrs.Target)
-                        };
-                    }
-                }
-                else {
-                    themeResObj[themeRelArray.attrs.Id] = {
-                        type: themeRelArray.attrs.Type.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                        target: resolveRelTargetFromRels(themeResFileName, themeRelArray.attrs.Target)
-                    };
-                }
-            }
+        for (const rel of await readRels(zip, themeFilename)) {
+            const { Id, Type: relType = "", Target: relTarget } = relAttrs(rel);
+            if (!Id || !relTarget)
+                continue;
+            themeResObj[Id] = {
+                type: String(relType).replace(REL_BASE, ""),
+                target: resolveRelTargetFromRels(themeResFileName, relTarget)
+            };
         }
     }
     let diagramContent = {};
     const diagramResObj = {};
-    if (diagramFilename !== undefined) {
-        const diagramName = diagramFilename.split("/").pop();
-        const diagramResFileName = `${diagramFilename.replace(String(diagramName), `_rels/${diagramName}`)}.rels`;
+    if (diagramFilename) {
+        const diagramResFileName = relsPathFor(diagramFilename);
         diagramContent = await PPTXXmlUtils.readXmlFile(zip, diagramFilename);
         if (diagramContent !== null && diagramContent !== undefined && diagramContent !== "") {
             const diagramJson = JSON.stringify(diagramContent);
             const cleanedJson = diagramJson.replace(/dsp:/g, "p:");
             diagramContent = JSON.parse(cleanedJson);
         }
-        const diagramResContent = await PPTXXmlUtils.readXmlFile(zip, diagramResFileName);
-        if (diagramResContent !== null) {
-            const diagramRelArray = diagramResContent.Relationships.Relationship;
-            if (Array.isArray(diagramRelArray)) {
-                for (const rel of diagramRelArray) {
-                    diagramResObj[rel.attrs.Id] = {
-                        type: rel.attrs.Type.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                        target: resolveRelTargetFromRels(diagramResFileName, rel.attrs.Target)
-                    };
-                }
-            }
-            else {
-                diagramResObj[diagramRelArray.attrs.Id] = {
-                    type: diagramRelArray.attrs.Type.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", ""),
-                    target: resolveRelTargetFromRels(diagramResFileName, diagramRelArray.attrs.Target)
-                };
-            }
+        for (const rel of await readRels(zip, diagramFilename)) {
+            const { Id, Type: relType = "", Target: relTarget } = relAttrs(rel);
+            if (!Id || !relTarget)
+                continue;
+            diagramResObj[Id] = {
+                type: String(relType).replace(REL_BASE, ""),
+                target: resolveRelTargetFromRels(diagramResFileName, relTarget)
+            };
         }
     }
     const tableStyles = await PPTXXmlUtils.readXmlFile(zip, "ppt/tableStyles.xml");
@@ -27619,7 +27761,6 @@ async function processSingleSlideStructured(zip, slideFileName, index, slideSize
     if (notesFilename) {
         notesContent = await PPTXXmlUtils.readXmlFile(zip, notesFilename);
     }
-    slideContent["p:sld"]["p:cSld"]["p:spTree"];
     settings.themeProcess;
     return {
         slideLayoutContent,
@@ -27667,6 +27808,7 @@ async function convertSlideDataToHtml(slideData, slideSize, settings, zip, slide
         chartId: slideData.chartId,
         msgQueue: slideData.msgQueue,
         bulletCounter: slideData.bulletCounter,
+        fontAliases: settings.fontAliases,
         zip: zip
     };
     const processFullTheme = settings.themeProcess;
@@ -27684,7 +27826,7 @@ async function convertSlideDataToHtml(slideData, slideSize, settings, zip, slide
         transitionClass = ` data-transition='${JSON.stringify(transitionData)}'`;
     }
     let hiddenClass = "";
-    const sldAttrs = slideData.slideContent["p:sld"] && slideData.slideContent["p:sld"].attrs;
+    const sldAttrs = PPTXXmlUtils.getChildByLocalName(slideData.slideContent, "sld")?.["attrs"];
     if (sldAttrs && String(sldAttrs.show) === "0") {
         hiddenClass = ` data-hidden='true'`;
     }
@@ -27701,7 +27843,7 @@ async function convertSlideDataToHtml(slideData, slideSize, settings, zip, slide
     const slideIdAttr = slideNum ? ` id="slide-${slideNum}"` : "";
     let result = `<section class='slide'${slideIdAttr}${transitionClass}${hiddenClass}${timingClass} style='width:${slideSize.width}px; height:${slideSize.height}px;${bgColor}'>`;
     result += bgResult;
-    const nodes = slideData.slideContent["p:sld"]["p:cSld"]["p:spTree"];
+    const nodes = getSpTree(slideData.slideContent);
     for (const nodeKey in nodes) {
         if (Array.isArray(nodes[nodeKey])) {
             for (const node of nodes[nodeKey]) {
@@ -27735,7 +27877,8 @@ async function convertSlideDataToHtml(slideData, slideSize, settings, zip, slide
         const rows = Object.entries(docCustomProps)
             .map(([k, v]) => `<div class="pptx-custom-prop"><span class="pptx-custom-prop-name">${esc(k)}</span><span class="pptx-custom-prop-value">${esc(v)}</span></div>`)
             .join('');
-        result += `<div class="pptx-custom-props" style="position:absolute;left:0;bottom:0;max-width:60%;box-sizing:border-box;background:rgba(255,255,255,.92);border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;font:11px/1.5 sans-serif;color:#334155;z-index:55;">${rows}</div>`;
+        const visibility = settings.showCustomProps === true ? '' : 'display:none;';
+        result += `<div class="pptx-custom-props" style="position:absolute;left:0;bottom:0;max-width:60%;box-sizing:border-box;background:rgba(255,255,255,.92);border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;font:11px/1.5 sans-serif;color:#334155;z-index:55;${visibility}">${rows}</div>`;
     }
     return `${result}</div></section>`;
 }
@@ -28142,6 +28285,7 @@ exports.elementToPptx = elementToPptx;
 exports.escapeHtml = escapeHtml;
 exports.extOfDataUrl = extOfDataUrl;
 exports.extractDiagramNodes = extractDiagramNodes;
+exports.fontFamilyStack = fontFamilyStack;
 exports.getTheme = getTheme;
 exports.hexToRgb = hexToRgb;
 exports.inToPx = inToPx;

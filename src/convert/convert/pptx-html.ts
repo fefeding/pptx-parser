@@ -27,6 +27,7 @@ import type {
 } from '../..';
 import type { DocInput } from '../core/input';
 import { wrapError } from '../core/errors';
+import { fontFamilyStack } from '../../utils/format';
 import {
     DASH_PATTERNS,
     flipOn,
@@ -454,8 +455,9 @@ function fontFamilyOf(...faces: (string | undefined)[]): string | undefined {
     const out: string[] = [];
     for (const face of faces) {
         if (!face) continue;
-        const quoted = quoteFont(face);
-        if (!out.includes(quoted)) out.push(quoted);
+        // 补上同族系统字体别名，避免 macOS 字体名在 Windows 上直接回退到默认字体
+        const stack = fontFamilyStack(face);
+        if (!out.includes(stack)) out.push(stack);
     }
     return out.length ? out.join(', ') : undefined;
 }
@@ -1059,6 +1061,12 @@ export async function pptxToSlideHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>${esc(title)}</title>
 <style>
+@font-face{font-family:'pptx-symbol';src:local('Cambria Math'),local('Segoe UI Symbol'),local('Arial Unicode MS'),local('DejaVu Sans'),local('Arial');unicode-range:U+2190-21FF}
+@font-face{font-family:'pptx-kaiti-latin';src:local('Segoe Script'),local('Segoe Print'),local('Kaiti SC');font-weight:400;unicode-range:U+0020-007E}
+@font-face{font-family:'pptx-kaiti-latin';src:local('Segoe Script Bold'),local('Segoe Print Bold'),local('Segoe Script'),local('Kaiti SC');font-weight:700;unicode-range:U+0020-007E}
+@font-face{font-family:'Kaiti SC';src:local('Kaiti SC'),local('STKaiti'),local('KaiTi');unicode-range:U+0000-218F,U+2200-FFFF}
+@font-face{font-family:'Songti SC';src:local('Songti SC'),local('STSong'),local('SimSun')}
+@font-face{font-family:'Heiti SC';src:local('Heiti SC'),local('STHeiti'),local('SimHei'),local('Microsoft YaHei')}
 html,body{margin:0;padding:0;background:#eef0f3}
 body{padding:24px 12px;font-family:${FONT_STACK}}
 .jt-slides{display:flex;flex-direction:column;align-items:center;gap:24px}

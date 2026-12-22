@@ -26,6 +26,8 @@ let is_first_br = false;
 
 
 function getTextWidth(html: string) {
+        // 无 DOM 环境（Node/SSR）下不测量，避免解析整体抛错
+        if (typeof document === 'undefined') return 0;
         let div = document.createElement('div');
         div.style.position = 'absolute';
         div.style.float = 'left';
@@ -898,7 +900,9 @@ function getTextWidth(html: string) {
                     //bullet += "display: inline-block;white-space: nowrap ;direction:rtl"; // float: right;  
                     bullet += "white-space: nowrap ;direction:rtl"; // display: table-cell;;
                 }
-                let isIE11 = !!(window as { MSInputMethodContext?: unknown }).MSInputMethodContext && !!(document as { documentMode?: unknown }).documentMode;
+                let isIE11 = typeof window !== 'undefined' && typeof document !== 'undefined' &&
+                    !!(window as { MSInputMethodContext?: unknown }).MSInputMethodContext &&
+                    !!(document as { documentMode?: unknown }).documentMode;
                 let htmlBu = buChar;
                 let useUnicodeFont = false;
 
@@ -1852,12 +1856,14 @@ function getTextWidth(html: string) {
             //     let isRTL = getTblPr["attrs"]["rtl"];
             //     tblDir = (isRTL == 1 ? "dir=rtl" : "dir=ltr");
             // }
-            let firstRowAttr = getTblPr["attrs"]["firstRow"]; //associated element <a:firstRow> in the table styles
-            let firstColAttr = getTblPr["attrs"]["firstCol"]; //associated element <a:firstCol> in the table styles
-            let lastRowAttr = getTblPr["attrs"]["lastRow"]; //associated element <a:lastRow> in the table styles
-            let lastColAttr = getTblPr["attrs"]["lastCol"]; //associated element <a:lastCol> in the table styles
-            let bandRowAttr = getTblPr["attrs"]["bandRow"]; //associated element <a:band1H>, <a:band2H> in the table styles
-            let bandColAttr = getTblPr["attrs"]["bandCol"]; //associated element <a:band1V>, <a:band2V> in the table styles
+            // a:tblPr 是可选元素，缺失时按空属性处理
+            const tblPrAttrs = getTblPr?.["attrs"] ?? {};
+            let firstRowAttr = tblPrAttrs["firstRow"]; //associated element <a:firstRow> in the table styles
+            let firstColAttr = tblPrAttrs["firstCol"]; //associated element <a:firstCol> in the table styles
+            let lastRowAttr = tblPrAttrs["lastRow"]; //associated element <a:lastRow> in the table styles
+            let lastColAttr = tblPrAttrs["lastCol"]; //associated element <a:lastCol> in the table styles
+            let bandRowAttr = tblPrAttrs["bandRow"]; //associated element <a:band1H>, <a:band2H> in the table styles
+            let bandColAttr = tblPrAttrs["bandCol"]; //associated element <a:band1V>, <a:band2V> in the table styles
             //console.log("getTblPr: ", getTblPr);
             let tblStylAttrObj = {
                 isFrstRowAttr: (firstRowAttr !== undefined && firstRowAttr == "1") ? 1 : 0,
@@ -1870,7 +1876,7 @@ function getTextWidth(html: string) {
 
             let thisTblStyle;
             const tblStylesRoot = warpObj.tableStyles || {};
-            const tbleStyleId = getTblPr["a:tableStyleId"];
+            const tbleStyleId = getTblPr?.["a:tableStyleId"];
             const tbleStylList = PPTXXmlUtils.getTextByPathList(tblStylesRoot, ["a:tblStyleLst", "a:tblStyle"]);
             const pickTblStyle = (styleId: string | undefined): any => {
                 if (styleId === undefined || tbleStylList === undefined) {
@@ -1946,10 +1952,8 @@ function getTextWidth(html: string) {
                 ` z-index: ${order};` +
                 `${tbl_bgcolor}'>` + colgroupHtml;
 
-            let trNodes = tableNode["a:tr"];
-            if (trNodes.constructor !== Array) {
-                trNodes = [trNodes];
-            }
+            // a:tr 可能缺失，或单节点是对象而非数组
+            let trNodes = PPTXXmlUtils.toArray(tableNode?.["a:tr"]);
             // 组装单元格边框解析所需的上下文：
             // 命中区域（用于样式回退）+ 内部共享边（取左侧邻格的右边框 / 上方邻格的下边框）
             const buildBorderCtx = (i: number, j: number, cellCount: number, cellSource: string | undefined) => {
@@ -1975,7 +1979,7 @@ function getTextWidth(html: string) {
                 let rowSpanAry: number[] = [];
                 for (const i of trNodes.keys()){
                     //////////////rows Style ////////////Amir
-                    let rowHeightParam = trNodes[i]["attrs"]["h"];
+                    let rowHeightParam = trNodes[i]?.["attrs"]?.["h"];
                     let rowHeight = 0;
                     let rowsStyl = "";
                     if (rowHeightParam !== undefined) {

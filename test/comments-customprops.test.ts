@@ -53,10 +53,14 @@ describe('批注 + 自定义属性 解析与渲染', () => {
         expect(html).toContain('Bob');
         expect(html).toContain('第二条批注');
 
-        // 自定义属性渲染
+        // 自定义属性保留在 HTML 数据里，但默认不遮挡幻灯片画面
         expect(html).toContain('pptx-custom-props');
         expect(html).toContain('部门');
         expect(html).toContain('研发');
+        expect(html).toMatch(/class="pptx-custom-props"[^>]*display:none/);
+
+        const shown: any = await pptxToHtml(buf, { mediaProcess: false, showCustomProps: true } as any);
+        expect(shown.slides[0].html).not.toMatch(/class="pptx-custom-props"[^>]*display:none/);
 
         // 便签形状（foldedCorner）按几何渲染出路径（非空白）
         expect(html).toContain('<path');

@@ -6,7 +6,8 @@
 import { PPTXXmlUtils } from './xml';
 import { hydrateChartCaches } from '../serializer/chart-workbook';
 import { PPTXStyleUtils } from './style';
-import { SLIDE_FACTOR } from '../core/constants';
+import { fontFamilyStack } from './format';
+import { SLIDE_FACTOR, FONT_SIZE_FACTOR } from '../core/constants';
 import type { XmlNode, WarpObject } from '../core/types';
 
 // nvd3 / d3 由浏览器通过 <script> 标签注入，运行时作为全局变量存在
@@ -77,8 +78,11 @@ async function genChart(node: XmlNode | undefined, warpObj: WarpObject, parentNo
     const result = `<div id='chart${warpObj.chartId.value}' class='block content' style='${PPTXXmlUtils.getPosition(workingXfrmNode, parentNode || node, undefined, undefined)}${PPTXXmlUtils.getSize(workingXfrmNode, undefined, undefined)}` +
         ` z-index: ${order};'${dataAttrs}></div>`;
 
-    const rid = node!["a:graphic"]["a:graphicData"]["c:chart"]["attrs"]["r:id"];
-    const refName = warpObj["slideResObj"][rid]["target"];
+    const rid = PPTXXmlUtils.getTextByPathList(node, ["a:graphic", "a:graphicData", "c:chart", "attrs", "r:id"]);
+    const refName = rid !== undefined ? warpObj["slideResObj"]?.[rid]?.["target"] : undefined;
+    if (!refName) {
+        return result;
+    }
     const content = await PPTXXmlUtils.readXmlFile(warpObj["zip"], refName);
     // 无 c:*Cache 的图表从内嵌工作簿回填，供后续 extractChartData / collectChartEntries 使用
     await hydrateChartCaches(warpObj["zip"], refName, content);
@@ -135,6 +139,29 @@ function collectChartEntries(chartSpace: any, chart: any, plotArea: any, warpObj
         ? PPTXXmlUtils.getTextByPathList(firstSerNode, ["c:marker", "c:symbol", "attrs", "val"])
         : undefined;
 
+    // 柱宽间隙（c:gapWidth 为柱宽的百分比）与数据标签（c:dLbls）
+    const gapWidth = chartTypeNode ? PPTXXmlUtils.getTextByPathList(chartTypeNode, ["c:gapWidth", "attrs", "val"]) : undefined;
+    const overlap = chartTypeNode ? PPTXXmlUtils.getTextByPathList(chartTypeNode, ["c:overlap", "attrs", "val"]) : undefined;
+    const dLblsNode = chartTypeNode ? PPTXXmlUtils.getTextByPathList(chartTypeNode, ["c:dLbls"]) : undefined;
+    const showVal = PPTXXmlUtils.getTextByPathList(dLblsNode, ["c:showVal", "attrs", "val"]);
+    let dataLabels: Record<string, unknown> | undefined;
+    if (dLblsNode && (showVal === "1" || showVal === "true")) {
+        dataLabels = {
+            showValue: true,
+            position: PPTXXmlUtils.getTextByPathList(dLblsNode, ["c:dLblPos", "attrs", "val"]),
+            numberFormat: PPTXXmlUtils.getTextByPathList(dLblsNode, ["c:numFmt", "attrs", "formatCode"])
+        };
+        const defRPr = PPTXXmlUtils.getTextByPathList(dLblsNode, ["c:txPr", "a:p", "a:pPr", "a:defRPr"]);
+        if (defRPr) {
+            const sz = PPTXXmlUtils.getTextByPathList(defRPr, ["attrs", "sz"]);
+            if (sz !== undefined) dataLabels.fontSize = Number(sz) / 100 * FONT_SIZE_FACTOR;
+            const typeface = PPTXXmlUtils.getTextByPathList(defRPr, ["a:latin", "attrs", "typeface"]);
+            if (typeface) dataLabels.fontFamily = fontFamilyStack(String(typeface));
+            const clr = PPTXXmlUtils.getTextByPathList(defRPr, ["a:solidFill", "a:srgbClr", "attrs", "val"]);
+            if (clr) dataLabels.color = `#${clr}`;
+        }
+    }
+
     // 提取系列数据点的样式（dPt）和爆炸效果（explosion）
     let dataPointStyles: Array<Record<string, unknown>> = [];
     if (chartType && plotArea[chartType]["c:ser"]) {
@@ -187,6 +214,9 @@ function collectChartEntries(chartSpace: any, chart: any, plotArea: any, warpObj
         holeSize: holeSize !== undefined && holeSize !== "" ? Number(holeSize) : undefined,
         smooth: smoothVal !== undefined ? smoothVal !== "0" : undefined,
         marker: markerSymbol !== undefined ? markerSymbol !== "none" : undefined,
+        gapWidth: gapWidth !== undefined && gapWidth !== "" ? Number(gapWidth) : undefined,
+        overlap: overlap !== undefined && overlap !== "" ? Number(overlap) : undefined,
+        dataLabels,
         dataPointStyles: dataPointStyles,
         title: chartTitleObj.style
     };
@@ -460,6 +490,7 @@ function processMsgQueue(queue: Array<{ type?: string; data?: Record<string, unk
                     type: chartObj.chartType,
                     data: chartObj.chartData,
                     style: chartObj.style,
+                    dataLabels: (chartObj.style as Record<string, unknown> | undefined)?.dataLabels,
                     title: chartObj.title
                 });
             }

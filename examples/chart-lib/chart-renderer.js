@@ -486,10 +486,14 @@ export class ChartRenderer {
         const hasTitle = chartInfo.title || chartInfo.style?.title;
 
         // 默认边距 - 减少左右边距让图表铺满
-        let top = '15%';
-        let bottom = '10%';
-        let left = '3%';
-        let right = '3%';
+        // 轴标签/图例都隐藏时（PPTX 常用外部文本框代替），绘图区应铺满整个图表框
+        const axesHidden = chartInfo.style?.categoryAxis?.showLabels === false
+            && chartInfo.style?.valueAxis?.showLabels === false
+            && !this.isLegendVisible(chartInfo);
+        let top = axesHidden ? '5%' : '15%';
+        let bottom = axesHidden ? '5%' : '10%';
+        let left = axesHidden ? '1%' : '3%';
+        let right = axesHidden ? '1%' : '3%';
 
         // 根据图例位置调整
         const legendPosition = this.getLegendPosition(chartInfo);
@@ -629,20 +633,51 @@ export class ChartRenderer {
                 }
             }
 
-            // 数据标签：仅当 info.dataLabels 为真时显示
+            // 数据标签：c:dLbls（showVal / dLblPos / numFmt / txPr）
             if (chartInfo.dataLabels) {
+                const dl = (typeof chartInfo.dataLabels === 'object') ? chartInfo.dataLabels : {};
+                const posMap = {
+                    ctr: 'inside', inEnd: 'insideTop', inBase: 'insideBottom',
+                    outEnd: 'top', bestFit: 'top'
+                };
                 seriesConfig.label = {
                     show: true,
-                    position: 'top',
+                    position: posMap[dl.position] || 'top',
                     formatter: (p) => {
                         const v = Array.isArray(p.value) ? p.value[1] : (p.value && typeof p.value === 'object' ? p.value.y : p.value);
-                        return v == null ? '' : String(v);
+                        return this.formatDataLabel(v, dl.numberFormat);
                     }
                 };
+                if (dl.fontSize) seriesConfig.label.fontSize = dl.fontSize;
+                if (dl.fontFamily) seriesConfig.label.fontFamily = dl.fontFamily;
+                if (dl.color) seriesConfig.label.color = dl.color;
+            }
+
+            // 柱宽：c:gapWidth 是间隙占柱宽的百分比，柱宽 = 类目带宽 / (1 + gapWidth/100)
+            if (echartsType === 'bar' && Number.isFinite(chartStyle.gapWidth)) {
+                const pct = 100 / (1 + chartStyle.gapWidth / 100);
+                seriesConfig.barWidth = `${Math.max(1, Math.min(100, pct)).toFixed(2)}%`;
             }
 
             return seriesConfig;
         });
+    }
+
+    /** 按 c:numFmt 的四段格式（正;负;零;文本）格式化数据标签 */
+    formatDataLabel(value, numberFormat) {
+        const v = Number(value);
+        if (!Number.isFinite(v)) return '';
+        if (!numberFormat) return String(v);
+        const sections = String(numberFormat).split(';');
+        const fmt = v > 0 ? sections[0]
+            : v < 0 ? (sections[1] || sections[0])
+                : (sections.length > 2 ? sections[2] : sections[0]);
+        if (!fmt) return ''; // 空段表示不显示（如 0.0;-0.0;; 中的零值）
+        const dec = /\.0+/.exec(fmt);
+        const digits = dec ? dec[0].length - 1 : 0;
+        const isPercent = fmt.indexOf('%') !== -1;
+        const abs = Math.abs(v) * (isPercent ? 100 : 1);
+        return (v < 0 ? '-' : '') + abs.toFixed(digits) + (isPercent ? '%' : '');
     }
 
     /**
@@ -1204,6 +1239,8 @@ export class ChartRenderer {
      * @returns {Object} 图例配置
      */
     getLegendConfig(chartInfo) {
+        // OOXML 无 c:legend 时不画内置图例（图例常由 PPTX 自己的文本框绘制）
+        if (!this.isLegendVisible(chartInfo)) return { show: false };
         const legendPosition = this.getLegendPosition(chartInfo);
         const legendStyle = chartInfo.style?.legend || {};
 
@@ -1252,12 +1289,21 @@ export class ChartRenderer {
         return legendConfig;
     }
 
+    /** 是否有内置图例：解析端用 style.legend.show/position，编辑器端用 el.legend */
+    isLegendVisible(chartInfo) {
+        const legend = chartInfo.style?.legend;
+        if (!legend) return !!chartInfo.legend;
+        if (legend.show !== undefined) return legend.show !== false;
+        return !!legend.position && legend.position !== 'none';
+    }
+
     /**
      * 获取图例位置
      * @param {Object} chartInfo - 图表信息
      * @returns {string} 图例位置
      */
     getLegendPosition(chartInfo) {
+        if (!this.isLegendVisible(chartInfo)) return 'none';
         if (!chartInfo.style?.legend?.position) {
             return 'right';
         }
@@ -1315,12 +1361,12 @@ export class ChartRenderer {
             type: 'category',
             data: xAxisData,
             axisLine: {
-                show: true,
+                show: xAxisStyle.showAxisLine !== false,
                 lineStyle: {}
             },
-            axisLabel: {},
+            axisLabel: { show: xAxisStyle.showLabels !== false },
             axisTick: {
-                show: true
+                show: xAxisStyle.showLabels !== false
             }
         };
 
@@ -1365,18 +1411,21 @@ export class ChartRenderer {
         const config = {
             type: 'value',
             axisLine: {
-                show: true,
+                show: yAxisStyle.showAxisLine !== false,
                 lineStyle: {}
             },
-            axisLabel: {},
+            axisLabel: { show: yAxisStyle.showLabels !== false },
             axisTick: {
-                show: true
+                show: yAxisStyle.showLabels !== false
             },
             splitLine: {
-                show: true,
+                show: yAxisStyle.showGridlines !== false,
                 lineStyle: {}
             }
         };
+        // 数值轴显式范围（c:scaling/c:min|c:max）
+        if (Number.isFinite(yAxisStyle.min)) config.min = yAxisStyle.min;
+        if (Number.isFinite(yAxisStyle.max)) config.max = yAxisStyle.max;
 
         // 轴标签颜色和字体大小
         if (yAxisStyle.color) {

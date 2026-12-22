@@ -65,6 +65,10 @@ export interface ParseSettings {
     mediaMuted?: boolean;
     incSlide?: { width: number; height: number };
     styleTable?: Record<string, unknown>;
+    /** true = 在首页叠加显示 docProps/custom.xml 的文档自定义属性（默认隐藏，仅保留在 HTML 数据中） */
+    showCustomProps?: boolean;
+    /** 字体映射覆盖：key 为 PPTX 字体名（大小写敏感/不敏感均可），value 为 CSS font-family 栈 */
+    fontAliases?: Record<string, string>;
     callbacks?: ParseCallbacks;
 }
 

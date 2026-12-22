@@ -464,7 +464,7 @@ export const PPTXShapeUtils: ShapeUtilsModule = (function() {
                     const effectIdx = PPTXXmlUtils.getTextByPathList(effectRefNode, ["attrs", "idx"]);
                     if (effectIdx !== undefined && warpObj["themeContent"] !== undefined) {
                         // Access the effect style from the theme
-                        let effectStyleLst = warpObj["themeContent"]["a:theme"]["a:themeElements"]["a:fmtScheme"]["a:effectStyleLst"]["a:effectStyle"];
+                        let effectStyleLst = PPTXXmlUtils.getTextByPathList(warpObj["themeContent"], ["a:theme", "a:themeElements", "a:fmtScheme", "a:effectStyleLst", "a:effectStyle"]);
                         if (effectStyleLst !== undefined) {
                             // Ensure effectStyleLst is an array
                             if (!Array.isArray(effectStyleLst)) {

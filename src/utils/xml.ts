@@ -18,6 +18,31 @@ import tXml from '../core/tXml';
 export const PPTXXmlUtils = (function() {
 
     /**
+     * 将 tXml simplify 的「单节点是对象、多节点是数组」统一为数组
+     */
+    function toArray<T>(value: T | T[] | undefined | null): T[] {
+        if (value === undefined || value === null) return [];
+        return Array.isArray(value) ? value : [value];
+    }
+
+    /**
+     * 按 localName 取子节点：兼容 <p:sld> 之类的前缀写法与默认命名空间写法 <sld>。
+     * 优先精确匹配，其次匹配任意前缀；不改写节点结构，仅在取值时容错。
+     */
+    function getChildByLocalName(node: any, localName: string): any {
+        if (node === undefined || node === null || typeof node !== 'object' || Array.isArray(node)) {
+            return undefined;
+        }
+        if (node[localName] !== undefined) return node[localName];
+        for (const key of Object.keys(node)) {
+            if (key === 'attrs' || key === 'order') continue;
+            const colon = key.indexOf(':');
+            if (colon !== -1 && key.slice(colon + 1) === localName) return node[key];
+        }
+        return undefined;
+    }
+
+    /**
      * getTextByPathStr - 通过路径字符串获取XML文本
      * @param {Object} node - XML节点
      * @param {string} pathStr - 路径字符串（空格分隔）
@@ -45,6 +70,9 @@ export const PPTXXmlUtils = (function() {
         let cur: any = node;
         const l = path.length;
         for (let i = 0; i < l; i++) {
+            if (cur === undefined || cur === null || typeof cur !== 'object') {
+                return undefined;
+            }
             cur = cur[path[i]];
             if (cur === undefined) {
                 return undefined;
@@ -185,21 +213,35 @@ export const PPTXXmlUtils = (function() {
      * @returns {Promise<Object>} 包含slides和slideLayouts的对象
      */
     async function getContentTypes(zip: any, appVersion?: number) {
-        let ContentTypesJson = await PPTXXmlUtils.readXmlFile(zip, "[Content_Types].xml", false, appVersion);
-        
-        let subObj = ContentTypesJson["Types"]["Override"];
-        let slidesLocArray = [];
-        let slideLayoutsLocArray = [];
-        for (const item of subObj){
-            switch (item["attrs"]["ContentType"]) {
+        const ContentTypesJson = await PPTXXmlUtils.readXmlFile(zip, "[Content_Types].xml", false, appVersion);
+        const types = PPTXXmlUtils.getChildByLocalName(ContentTypesJson, "Types");
+        const overrides = PPTXXmlUtils.toArray(PPTXXmlUtils.getChildByLocalName(types, "Override")) as XmlNode[];
+        const slidesLocArray: string[] = [];
+        const slideLayoutsLocArray: string[] = [];
+        for (const item of overrides) {
+            const attrs = item?.["attrs"] ?? {};
+            const partName = attrs["PartName"];
+            if (typeof partName !== "string") continue;
+            switch (attrs["ContentType"]) {
                 case "application/vnd.openxmlformats-officedocument.presentationml.slide+xml":
-                    slidesLocArray.push(item["attrs"]["PartName"].substr(1));
+                    slidesLocArray.push(partName.replace(/^\//, ""));
                     break;
                 case "application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml":
-                    slideLayoutsLocArray.push(item["attrs"]["PartName"].substr(1));
+                    slideLayoutsLocArray.push(partName.replace(/^\//, ""));
                     break;
                 default:
             }
+        }
+        // [Content_Types].xml 缺失、带前缀或 Override 不规范时，按包内实际部件兜底，
+        // 保证仍能打开非 Office 导出的演示文稿。
+        if (slidesLocArray.length === 0) {
+            for (const name of Object.keys(zip?.files ?? {})) {
+                if (/^ppt\/slides\/[^/]+\.xml$/.test(name)) slidesLocArray.push(name);
+                else if (/^ppt\/slideLayouts\/[^/]+\.xml$/.test(name)) slideLayoutsLocArray.push(name);
+            }
+            const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+            slidesLocArray.sort(natural);
+            slideLayoutsLocArray.sort(natural);
         }
         return {
             "slides": slidesLocArray,
@@ -215,17 +257,22 @@ export const PPTXXmlUtils = (function() {
      * @returns {Promise<Object>} 包含width和height的对象
      */
     async function getSlideSizeAndSetDefaultTextStyle(zip: any, settings: ParseSettings) {
-        //get app version
+        //get app version (app.xml may be missing, prefixed, or omit AppVersion)
         let app = await PPTXXmlUtils.readXmlFile(zip, "docProps/app.xml");
-        let app_verssion_str = app["Properties"]["AppVersion"]
-        const app_verssion = Number(app_verssion_str);
+        const appProperties = app?.["Properties"] ?? app?.["ap:Properties"] ?? {};
+        const app_verssion_str = appProperties["AppVersion"] ?? appProperties["ap:AppVersion"];
+        const app_verssion = Number(app_verssion_str ?? NaN);
 
         //get slide dimensions
         let rtenObj: { width: number; height: number; defaultTextStyle: XmlNode };
-        let content = await PPTXXmlUtils.readXmlFile(zip, "ppt/presentation.xml");
-        let sldSzAttrs = content["p:presentation"]["p:sldSz"]["attrs"];
-        let sldSzWidth = parseInt(sldSzAttrs["cx"]);
-        let sldSzHeight = parseInt(sldSzAttrs["cy"]);
+        const content = await PPTXXmlUtils.readXmlFile(zip, "ppt/presentation.xml");
+        const presentation = PPTXXmlUtils.getChildByLocalName(content, "presentation");
+        const sldSzAttrs = PPTXXmlUtils.getChildByLocalName(presentation, "sldSz")?.["attrs"] ?? {};
+        const parsedWidth = parseInt(sldSzAttrs["cx"]);
+        const parsedHeight = parseInt(sldSzAttrs["cy"]);
+        // presentation.xml 缺失、无 p:sldSz 或尺寸非法时回退到 16:9 标准尺寸
+        let sldSzWidth = Number.isFinite(parsedWidth) && parsedWidth > 0 ? parsedWidth : 12192000;
+        let sldSzHeight = Number.isFinite(parsedHeight) && parsedHeight > 0 ? parsedHeight : 6858000;
         let sldSzType = sldSzAttrs["type"];
 
         //1 inches  = 96px = 2.54cm
@@ -262,7 +309,7 @@ export const PPTXXmlUtils = (function() {
         //console.log("scaleX: ", scaleX, "scaleY:", scaleY)
         //SLIDE_FACTOR = SLIDE_FACTOR * scaleX;
 
-        const defaultTextStyle = content["p:presentation"]["p:defaultTextStyle"];
+        const defaultTextStyle = PPTXXmlUtils.getChildByLocalName(presentation, "defaultTextStyle");
 
         const slideWidth = (sldSzWidth * SLIDE_FACTOR + (settings.incSlide?.width ?? 0))|0;// * scaleX;//parseInt(sldSzAttrs["cx"]) * 96 / 914400;
         const slideHeight = (sldSzHeight * SLIDE_FACTOR + (settings.incSlide?.height ?? 0))|0;// * scaleY;//parseInt(sldSzAttrs["cy"]) * 96 / 914400;
@@ -513,13 +560,13 @@ export const PPTXXmlUtils = (function() {
             let x = -1, y = -1;
 
             if (slideSpNode !== undefined) {
-                off = slideSpNode["a:off"]["attrs"];
+                off = slideSpNode["a:off"]?.["attrs"];
             }
 
             if (off === undefined && slideLayoutSpNode !== undefined) {
-                off = slideLayoutSpNode["a:off"]["attrs"];
+                off = slideLayoutSpNode["a:off"]?.["attrs"];
             } else if (off === undefined && slideMasterSpNode !== undefined) {
-                off = slideMasterSpNode["a:off"]["attrs"];
+                off = slideMasterSpNode["a:off"]?.["attrs"];
             }
             let offX = 0, offY = 0;
             // 计算子元素的偏移量
@@ -543,14 +590,14 @@ export const PPTXXmlUtils = (function() {
                 }
             }
             if (sType == "group-rotate" && pNode !== undefined && pNode["p:grpSpPr"] !== undefined) {
-                const xfrmNode = pNode["p:grpSpPr"]["a:xfrm"];
+                const chOffAttrs = PPTXXmlUtils.getTextByPathList(pNode, ["p:grpSpPr", "a:xfrm", "a:chOff", "attrs"]);
                 // var ox = parseInt(xfrmNode["a:off"]["attrs"]["x"]) * SLIDE_FACTOR;
                 // var oy = parseInt(xfrmNode["a:off"]["attrs"]["y"]) * SLIDE_FACTOR;
-                const chx = parseInt(xfrmNode["a:chOff"]["attrs"]["x"]) * SLIDE_FACTOR;
-                const chy = parseInt(xfrmNode["a:chOff"]["attrs"]["y"]) * SLIDE_FACTOR;
+                const chx = parseInt(chOffAttrs?.["x"]) * SLIDE_FACTOR;
+                const chy = parseInt(chOffAttrs?.["y"]) * SLIDE_FACTOR;
 
-                offX = Math.round(chx * 100) / 100;
-                offY = Math.round(chy * 100) / 100;
+                if (!isNaN(chx)) offX = Math.round(chx * 100) / 100;
+                if (!isNaN(chy)) offY = Math.round(chy * 100) / 100;
             }
             if (off === undefined) {
                 return "";
@@ -572,11 +619,13 @@ export const PPTXXmlUtils = (function() {
             let w = -1, h = -1;
 
             if (slideSpNode !== undefined) {
-                ext = slideSpNode["a:ext"]["attrs"];
-            } else if (slideLayoutSpNode !== undefined) {
-                ext = slideLayoutSpNode["a:ext"]["attrs"];
-            } else if (slideMasterSpNode !== undefined) {
-                ext = slideMasterSpNode["a:ext"]["attrs"];
+                ext = slideSpNode["a:ext"]?.["attrs"];
+            }
+            if (ext === undefined && slideLayoutSpNode !== undefined) {
+                ext = slideLayoutSpNode["a:ext"]?.["attrs"];
+            }
+            if (ext === undefined && slideMasterSpNode !== undefined) {
+                ext = slideMasterSpNode["a:ext"]?.["attrs"];
             }
 
             if (ext === undefined) {
@@ -703,6 +752,8 @@ export const PPTXXmlUtils = (function() {
             return videoUrl;
         }   
     return {
+        toArray: toArray,
+        getChildByLocalName: getChildByLocalName,
         getTextByPathStr: getTextByPathStr,
         getTextByPathList: getTextByPathList,
         setTextByPathList: setTextByPathList,
