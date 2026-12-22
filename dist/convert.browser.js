@@ -1,5 +1,5 @@
 /**
- * @fefeding/ppt-parser v1.0.37
+ * @fefeding/ppt-parser v1.0.38
  * PPTX文件解析与序列化核心库，纯TS编写，支持解析PPTX为JSON结构、JSON序列化为标准PPTX文件，无框架依赖
  * MIT License
  */
@@ -21134,6 +21134,86 @@ function wrapError(format, action, error) {
     });
 }
 
+function stripDataUrlPrefix(value) {
+    const match = /^data:[^,]*?(;base64)?,(.*)$/s.exec(value.trim());
+    if (match) {
+        if (!match[1])
+            return '';
+        return match[2];
+    }
+    return value.trim();
+}
+function isNodeBuffer(value) {
+    return typeof Buffer !== 'undefined' && Buffer.isBuffer(value);
+}
+function base64ToBytes(base64) {
+    const clean = base64.replace(/\s+/g, '');
+    if (!clean)
+        return new Uint8Array(0);
+    const globalAtob = globalThis.atob;
+    const binary = globalAtob
+        ? globalAtob(clean)
+        : Buffer.from(clean, 'base64').toString('binary');
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i) & 0xff;
+    }
+    return bytes;
+}
+function bytesToBase64(bytes) {
+    const globalBtoa = globalThis.btoa;
+    if (globalBtoa) {
+        let binary = '';
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+            binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunkSize)));
+        }
+        return globalBtoa(binary);
+    }
+    return Buffer.from(bytes).toString('base64');
+}
+async function toUint8Array$1(input) {
+    if (input == null) {
+        throw new TypeError('convert: 缺少输入数据');
+    }
+    if (typeof input === 'string') {
+        return base64ToBytes(stripDataUrlPrefix(input));
+    }
+    if (isNodeBuffer(input)) {
+        const buf = input;
+        return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+    }
+    if (input instanceof Uint8Array) {
+        return input;
+    }
+    if (ArrayBuffer.isView(input)) {
+        return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    }
+    if (input instanceof ArrayBuffer) {
+        return new Uint8Array(input);
+    }
+    const maybeBlob = input;
+    if (typeof maybeBlob.arrayBuffer === 'function') {
+        return new Uint8Array(await maybeBlob.arrayBuffer());
+    }
+    throw new TypeError('convert: 不支持的输入类型，请传入 ArrayBuffer / Uint8Array / Buffer / Blob / base64 字符串');
+}
+async function toArrayBuffer(input) {
+    if (typeof input === 'string') {
+        const bytes = base64ToBytes(stripDataUrlPrefix(input));
+        return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    }
+    if (input instanceof ArrayBuffer) {
+        return input;
+    }
+    if (isNodeBuffer(input)) {
+        const buf = input;
+        return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    }
+    const bytes = await toUint8Array$1(input);
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
 const MIME_BY_EXT = {
     png: 'image/png',
     jpg: 'image/jpeg',
@@ -22215,6 +22295,10 @@ var bytesFor = function (n) {
 var error = function (msg) {
     throw new Error(msg);
 };
+
+function getDefaultExportFromCjs (x) {
+	return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, 'default') ? x['default'] : x;
+}
 
 var common = {};
 
@@ -25576,8 +25660,8 @@ try { String.fromCharCode.apply(null, new Uint8Array(1)); } catch (__) { STR_APP
 // Note, that 5 & 6-byte values and some 4-byte values can not be represented in JS,
 // because max possible codepoint is 0x10ffff
 var _utf8len = new utils$5.Buf8(256);
-for (var q = 0; q < 256; q++) {
-  _utf8len[q] = (q >= 252 ? 6 : q >= 248 ? 5 : q >= 240 ? 4 : q >= 224 ? 3 : q >= 192 ? 2 : 1);
+for (var q$1 = 0; q$1 < 256; q$1++) {
+  _utf8len[q$1] = (q$1 >= 252 ? 6 : q$1 >= 248 ? 5 : q$1 >= 240 ? 4 : q$1 >= 224 ? 3 : q$1 >= 192 ? 2 : 1);
 }
 _utf8len[254] = _utf8len[254] = 1; // Invalid sequence start
 
@@ -46992,298 +47076,298 @@ var PDFButton = /** @class */ (function (_super) {
 }(PDFField));
 
 var index = /*#__PURE__*/Object.freeze({
-	__proto__: null,
-	get AFRelationship () { return AFRelationship; },
-	get AcroButtonFlags () { return AcroButtonFlags; },
-	get AcroChoiceFlags () { return AcroChoiceFlags; },
-	get AcroFieldFlags () { return AcroFieldFlags; },
-	get AcroTextFlags () { return AcroTextFlags; },
-	get AnnotationFlags () { return AnnotationFlags; },
-	AppearanceCharacteristics: AppearanceCharacteristics,
-	get BlendMode () { return BlendMode; },
-	Cache: Cache,
-	CharCodes: CharCodes$1,
-	get ColorTypes () { return ColorTypes; },
-	CombedTextLayoutError: CombedTextLayoutError,
-	CorruptPageTreeError: CorruptPageTreeError,
-	CustomFontEmbedder: CustomFontEmbedder,
-	CustomFontSubsetEmbedder: CustomFontSubsetEmbedder,
-	get Duplex () { return Duplex$1; },
-	EncryptedPDFError: EncryptedPDFError,
-	ExceededMaxLengthError: ExceededMaxLengthError,
-	FieldAlreadyExistsError: FieldAlreadyExistsError,
-	FileEmbedder: FileEmbedder,
-	FontkitNotRegisteredError: FontkitNotRegisteredError,
-	ForeignPageError: ForeignPageError,
-	get ImageAlignment () { return ImageAlignment; },
-	IndexOutOfBoundsError: IndexOutOfBoundsError,
-	InvalidAcroFieldValueError: InvalidAcroFieldValueError,
-	InvalidFieldNamePartError: InvalidFieldNamePartError,
-	InvalidMaxLengthError: InvalidMaxLengthError,
-	InvalidPDFDateStringError: InvalidPDFDateStringError,
-	InvalidTargetIndexError: InvalidTargetIndexError,
-	JpegEmbedder: JpegEmbedder,
-	get LineCapStyle () { return LineCapStyle; },
-	get LineJoinStyle () { return LineJoinStyle; },
-	MethodNotImplementedError: MethodNotImplementedError,
-	MissingDAEntryError: MissingDAEntryError,
-	MissingKeywordError: MissingKeywordError,
-	MissingPDFHeaderError: MissingPDFHeaderError,
-	MissingPageContentsEmbeddingError: MissingPageContentsEmbeddingError,
-	MissingTfOperatorError: MissingTfOperatorError,
-	MultiSelectValueError: MultiSelectValueError,
-	NextByteAssertionError: NextByteAssertionError,
-	NoSuchFieldError: NoSuchFieldError,
-	get NonFullScreenPageMode () { return NonFullScreenPageMode; },
-	NumberParsingError: NumberParsingError,
-	PDFAcroButton: PDFAcroButton,
-	PDFAcroCheckBox: PDFAcroCheckBox,
-	PDFAcroChoice: PDFAcroChoice,
-	PDFAcroComboBox: PDFAcroComboBox,
-	PDFAcroField: PDFAcroField,
-	PDFAcroForm: PDFAcroForm,
-	PDFAcroListBox: PDFAcroListBox,
-	PDFAcroNonTerminal: PDFAcroNonTerminal,
-	PDFAcroPushButton: PDFAcroPushButton,
-	PDFAcroRadioButton: PDFAcroRadioButton,
-	PDFAcroSignature: PDFAcroSignature,
-	PDFAcroTerminal: PDFAcroTerminal,
-	PDFAcroText: PDFAcroText,
-	PDFAnnotation: PDFAnnotation,
-	PDFArray: PDFArray,
-	PDFArrayIsNotRectangleError: PDFArrayIsNotRectangleError,
-	PDFBool: PDFBool,
-	PDFButton: PDFButton,
-	PDFCatalog: PDFCatalog,
-	PDFCheckBox: PDFCheckBox,
-	PDFContentStream: PDFContentStream,
-	PDFContext: PDFContext,
-	PDFCrossRefSection: PDFCrossRefSection,
-	PDFCrossRefStream: PDFCrossRefStream,
-	PDFDict: PDFDict,
-	PDFDocument: PDFDocument,
-	PDFDropdown: PDFDropdown,
-	PDFEmbeddedPage: PDFEmbeddedPage,
-	PDFField: PDFField,
-	PDFFlateStream: PDFFlateStream,
-	PDFFont: PDFFont,
-	PDFForm: PDFForm,
-	PDFHeader: PDFHeader,
-	PDFHexString: PDFHexString,
-	PDFImage: PDFImage,
-	PDFInvalidObject: PDFInvalidObject,
-	PDFInvalidObjectParsingError: PDFInvalidObjectParsingError,
-	PDFJavaScript: PDFJavaScript,
-	PDFName: PDFName,
-	PDFNull: PDFNull$1,
-	PDFNumber: PDFNumber,
-	PDFObject: PDFObject,
-	PDFObjectCopier: PDFObjectCopier,
-	PDFObjectParser: PDFObjectParser,
-	PDFObjectParsingError: PDFObjectParsingError,
-	PDFObjectStream: PDFObjectStream,
-	PDFObjectStreamParser: PDFObjectStreamParser,
-	PDFOperator: PDFOperator,
-	PDFOperatorNames: Ops,
-	PDFOptionList: PDFOptionList,
-	PDFPage: PDFPage,
-	PDFPageEmbedder: PDFPageEmbedder,
-	PDFPageLeaf: PDFPageLeaf,
-	PDFPageTree: PDFPageTree,
-	PDFParser: PDFParser,
-	PDFParsingError: PDFParsingError,
-	PDFRadioGroup: PDFRadioGroup,
-	PDFRawStream: PDFRawStream,
-	PDFRef: PDFRef,
-	PDFSignature: PDFSignature,
-	PDFStream: PDFStream,
-	PDFStreamParsingError: PDFStreamParsingError,
-	PDFStreamWriter: PDFStreamWriter,
-	PDFString: PDFString,
-	PDFTextField: PDFTextField,
-	PDFTrailer: PDFTrailer,
-	PDFTrailerDict: PDFTrailerDict,
-	PDFWidgetAnnotation: PDFWidgetAnnotation,
-	PDFWriter: PDFWriter,
-	PDFXRefStreamParser: PDFXRefStreamParser,
-	PageEmbeddingMismatchedContextError: PageEmbeddingMismatchedContextError,
-	PageSizes: PageSizes,
-	get ParseSpeeds () { return ParseSpeeds; },
-	PngEmbedder: PngEmbedder,
-	get PrintScaling () { return PrintScaling; },
-	PrivateConstructorError: PrivateConstructorError,
-	get ReadingDirection () { return ReadingDirection; },
-	RemovePageFromEmptyDocumentError: RemovePageFromEmptyDocumentError,
-	ReparseError: ReparseError,
-	RichTextFieldReadError: RichTextFieldReadError,
-	get RotationTypes () { return RotationTypes; },
-	StalledParserError: StalledParserError,
-	StandardFontEmbedder: StandardFontEmbedder,
-	StandardFontValues: StandardFontValues,
-	get StandardFonts () { return StandardFonts; },
-	get TextAlignment () { return TextAlignment; },
-	get TextRenderingMode () { return TextRenderingMode; },
-	UnbalancedParenthesisError: UnbalancedParenthesisError,
-	UnexpectedFieldTypeError: UnexpectedFieldTypeError,
-	UnexpectedObjectTypeError: UnexpectedObjectTypeError,
-	UnrecognizedStreamTypeError: UnrecognizedStreamTypeError,
-	UnsupportedEncodingError: UnsupportedEncodingError,
-	ViewerPreferences: ViewerPreferences,
-	adjustDimsForRotation: adjustDimsForRotation,
-	appendBezierCurve: appendBezierCurve,
-	appendQuadraticCurve: appendQuadraticCurve,
-	arrayAsString: arrayAsString,
-	asNumber: asNumber,
-	asPDFName: asPDFName,
-	asPDFNumber: asPDFNumber,
-	assertEachIs: assertEachIs,
-	assertInteger: assertInteger,
-	assertIs: assertIs,
-	assertIsOneOf: assertIsOneOf,
-	assertIsOneOfOrUndefined: assertIsOneOfOrUndefined,
-	assertIsSubset: assertIsSubset,
-	assertMultiple: assertMultiple,
-	assertOrUndefined: assertOrUndefined,
-	assertPositive: assertPositive,
-	assertRange: assertRange,
-	assertRangeOrUndefined: assertRangeOrUndefined,
-	backtick: backtick,
-	beginMarkedContent: beginMarkedContent,
-	beginText: beginText,
-	breakTextIntoLines: breakTextIntoLines,
-	byAscendingId: byAscendingId,
-	bytesFor: bytesFor,
-	canBeConvertedToUint8Array: canBeConvertedToUint8Array,
-	charAtIndex: charAtIndex,
-	charFromCode: charFromCode,
-	charFromHexCode: charFromHexCode,
-	charSplit: charSplit,
-	cleanText: cleanText,
-	clip: clip,
-	closePath: closePath,
-	cmyk: cmyk,
-	colorToComponents: colorToComponents,
-	componentsToColor: componentsToColor,
-	concatTransformationMatrix: concatTransformationMatrix,
-	copyStringIntoBuffer: copyStringIntoBuffer,
-	createPDFAcroField: createPDFAcroField,
-	createPDFAcroFields: createPDFAcroFields,
-	createTypeErrorMsg: createTypeErrorMsg,
-	createValueErrorMsg: createValueErrorMsg,
-	decodeFromBase64: decodeFromBase64$1,
-	decodeFromBase64DataUri: decodeFromBase64DataUri,
-	decodePDFRawStream: decodePDFRawStream,
-	defaultButtonAppearanceProvider: defaultButtonAppearanceProvider,
-	defaultCheckBoxAppearanceProvider: defaultCheckBoxAppearanceProvider,
-	defaultDropdownAppearanceProvider: defaultDropdownAppearanceProvider,
-	defaultOptionListAppearanceProvider: defaultOptionListAppearanceProvider,
-	defaultRadioGroupAppearanceProvider: defaultRadioGroupAppearanceProvider,
-	defaultTextFieldAppearanceProvider: defaultTextFieldAppearanceProvider,
-	degrees: degrees,
-	degreesToRadians: degreesToRadians,
-	drawButton: drawButton,
-	drawCheckBox: drawCheckBox,
-	drawCheckMark: drawCheckMark,
-	drawEllipse: drawEllipse,
-	drawEllipsePath: drawEllipsePath,
-	drawImage: drawImage,
-	drawLine: drawLine,
-	drawLinesOfText: drawLinesOfText,
-	drawObject: drawObject,
-	drawOptionList: drawOptionList,
-	drawPage: drawPage,
-	drawRadioButton: drawRadioButton,
-	drawRectangle: drawRectangle,
-	drawSvgPath: drawSvgPath,
-	drawTextField: drawTextField,
-	drawTextLines: drawTextLines,
-	encodeToBase64: encodeToBase64,
-	endMarkedContent: endMarkedContent,
-	endPath: endPath,
-	endText: endText,
-	error: error,
-	escapeRegExp: escapeRegExp,
-	escapedNewlineChars: escapedNewlineChars,
-	fill: fill,
-	fillAndStroke: fillAndStroke,
-	findLastMatch: findLastMatch,
-	getType: getType$1,
-	grayscale: grayscale,
-	hasSurrogates: hasSurrogates,
-	hasUtf16BOM: hasUtf16BOM,
-	highSurrogate: highSurrogate,
-	isNewlineChar: isNewlineChar,
-	isStandardFont: isStandardFont,
-	isType: isType,
-	isWithinBMP: isWithinBMP,
-	last: last,
-	layoutCombedText: layoutCombedText,
-	layoutMultilineText: layoutMultilineText,
-	layoutSinglelineText: layoutSinglelineText,
-	lineSplit: lineSplit,
-	lineTo: lineTo,
-	lowSurrogate: lowSurrogate,
-	mergeIntoTypedArray: mergeIntoTypedArray,
-	mergeLines: mergeLines,
-	mergeUint8Arrays: mergeUint8Arrays,
-	moveTo: moveTo,
-	nextLine: nextLine,
-	normalizeAppearance: normalizeAppearance,
-	numberToString: numberToString,
-	padStart: padStart$1,
-	parseDate: parseDate,
-	pdfDocEncodingDecode: pdfDocEncodingDecode,
-	pluckIndices: pluckIndices,
-	popGraphicsState: popGraphicsState,
-	pushGraphicsState: pushGraphicsState,
-	radiansToDegrees: radiansToDegrees,
-	range: range$1,
-	rectangle: rectangle,
-	rectanglesAreEqual: rectanglesAreEqual,
-	reduceRotation: reduceRotation,
-	reverseArray: reverseArray,
-	rgb: rgb,
-	rotateAndSkewTextRadiansAndTranslate: rotateAndSkewTextRadiansAndTranslate,
-	rotateDegrees: rotateDegrees,
-	rotateInPlace: rotateInPlace,
-	rotateRadians: rotateRadians,
-	rotateRectangle: rotateRectangle,
-	scale: scale,
-	setDashPattern: setDashPattern,
-	setFillingCmykColor: setFillingCmykColor,
-	setFillingColor: setFillingColor,
-	setFillingGrayscaleColor: setFillingGrayscaleColor,
-	setFillingRgbColor: setFillingRgbColor,
-	setFontAndSize: setFontAndSize,
-	setGraphicsState: setGraphicsState,
-	setLineCap: setLineCap,
-	setLineHeight: setLineHeight,
-	setLineWidth: setLineWidth,
-	setStrokingCmykColor: setStrokingCmykColor,
-	setStrokingColor: setStrokingColor,
-	setStrokingGrayscaleColor: setStrokingGrayscaleColor,
-	setStrokingRgbColor: setStrokingRgbColor,
-	setTextMatrix: setTextMatrix,
-	showText: showText,
-	singleQuote: singleQuote,
-	sizeInBytes: sizeInBytes,
-	skewRadians: skewRadians,
-	sortedUniq: sortedUniq,
-	stroke: stroke,
-	sum: sum,
-	toCharCode: toCharCode,
-	toCodePoint: toCodePoint,
-	toDegrees: toDegrees,
-	toHexString: toHexString,
-	toHexStringOfMinLength: toHexStringOfMinLength,
-	toRadians: toRadians,
-	toUint8Array: toUint8Array,
-	translate: translate,
-	typedArrayFor: typedArrayFor,
-	utf16Decode: utf16Decode,
-	utf16Encode: utf16Encode,
-	values: values,
-	waitForTick: waitForTick
+    __proto__: null,
+    get AFRelationship () { return AFRelationship; },
+    get AcroButtonFlags () { return AcroButtonFlags; },
+    get AcroChoiceFlags () { return AcroChoiceFlags; },
+    get AcroFieldFlags () { return AcroFieldFlags; },
+    get AcroTextFlags () { return AcroTextFlags; },
+    get AnnotationFlags () { return AnnotationFlags; },
+    AppearanceCharacteristics: AppearanceCharacteristics,
+    get BlendMode () { return BlendMode; },
+    Cache: Cache,
+    CharCodes: CharCodes$1,
+    get ColorTypes () { return ColorTypes; },
+    CombedTextLayoutError: CombedTextLayoutError,
+    CorruptPageTreeError: CorruptPageTreeError,
+    CustomFontEmbedder: CustomFontEmbedder,
+    CustomFontSubsetEmbedder: CustomFontSubsetEmbedder,
+    get Duplex () { return Duplex$1; },
+    EncryptedPDFError: EncryptedPDFError,
+    ExceededMaxLengthError: ExceededMaxLengthError,
+    FieldAlreadyExistsError: FieldAlreadyExistsError,
+    FileEmbedder: FileEmbedder,
+    FontkitNotRegisteredError: FontkitNotRegisteredError,
+    ForeignPageError: ForeignPageError,
+    get ImageAlignment () { return ImageAlignment; },
+    IndexOutOfBoundsError: IndexOutOfBoundsError,
+    InvalidAcroFieldValueError: InvalidAcroFieldValueError,
+    InvalidFieldNamePartError: InvalidFieldNamePartError,
+    InvalidMaxLengthError: InvalidMaxLengthError,
+    InvalidPDFDateStringError: InvalidPDFDateStringError,
+    InvalidTargetIndexError: InvalidTargetIndexError,
+    JpegEmbedder: JpegEmbedder,
+    get LineCapStyle () { return LineCapStyle; },
+    get LineJoinStyle () { return LineJoinStyle; },
+    MethodNotImplementedError: MethodNotImplementedError,
+    MissingDAEntryError: MissingDAEntryError,
+    MissingKeywordError: MissingKeywordError,
+    MissingPDFHeaderError: MissingPDFHeaderError,
+    MissingPageContentsEmbeddingError: MissingPageContentsEmbeddingError,
+    MissingTfOperatorError: MissingTfOperatorError,
+    MultiSelectValueError: MultiSelectValueError,
+    NextByteAssertionError: NextByteAssertionError,
+    NoSuchFieldError: NoSuchFieldError,
+    get NonFullScreenPageMode () { return NonFullScreenPageMode; },
+    NumberParsingError: NumberParsingError,
+    PDFAcroButton: PDFAcroButton,
+    PDFAcroCheckBox: PDFAcroCheckBox,
+    PDFAcroChoice: PDFAcroChoice,
+    PDFAcroComboBox: PDFAcroComboBox,
+    PDFAcroField: PDFAcroField,
+    PDFAcroForm: PDFAcroForm,
+    PDFAcroListBox: PDFAcroListBox,
+    PDFAcroNonTerminal: PDFAcroNonTerminal,
+    PDFAcroPushButton: PDFAcroPushButton,
+    PDFAcroRadioButton: PDFAcroRadioButton,
+    PDFAcroSignature: PDFAcroSignature,
+    PDFAcroTerminal: PDFAcroTerminal,
+    PDFAcroText: PDFAcroText,
+    PDFAnnotation: PDFAnnotation,
+    PDFArray: PDFArray,
+    PDFArrayIsNotRectangleError: PDFArrayIsNotRectangleError,
+    PDFBool: PDFBool,
+    PDFButton: PDFButton,
+    PDFCatalog: PDFCatalog,
+    PDFCheckBox: PDFCheckBox,
+    PDFContentStream: PDFContentStream,
+    PDFContext: PDFContext,
+    PDFCrossRefSection: PDFCrossRefSection,
+    PDFCrossRefStream: PDFCrossRefStream,
+    PDFDict: PDFDict,
+    PDFDocument: PDFDocument,
+    PDFDropdown: PDFDropdown,
+    PDFEmbeddedPage: PDFEmbeddedPage,
+    PDFField: PDFField,
+    PDFFlateStream: PDFFlateStream,
+    PDFFont: PDFFont,
+    PDFForm: PDFForm,
+    PDFHeader: PDFHeader,
+    PDFHexString: PDFHexString,
+    PDFImage: PDFImage,
+    PDFInvalidObject: PDFInvalidObject,
+    PDFInvalidObjectParsingError: PDFInvalidObjectParsingError,
+    PDFJavaScript: PDFJavaScript,
+    PDFName: PDFName,
+    PDFNull: PDFNull$1,
+    PDFNumber: PDFNumber,
+    PDFObject: PDFObject,
+    PDFObjectCopier: PDFObjectCopier,
+    PDFObjectParser: PDFObjectParser,
+    PDFObjectParsingError: PDFObjectParsingError,
+    PDFObjectStream: PDFObjectStream,
+    PDFObjectStreamParser: PDFObjectStreamParser,
+    PDFOperator: PDFOperator,
+    PDFOperatorNames: Ops,
+    PDFOptionList: PDFOptionList,
+    PDFPage: PDFPage,
+    PDFPageEmbedder: PDFPageEmbedder,
+    PDFPageLeaf: PDFPageLeaf,
+    PDFPageTree: PDFPageTree,
+    PDFParser: PDFParser,
+    PDFParsingError: PDFParsingError,
+    PDFRadioGroup: PDFRadioGroup,
+    PDFRawStream: PDFRawStream,
+    PDFRef: PDFRef,
+    PDFSignature: PDFSignature,
+    PDFStream: PDFStream,
+    PDFStreamParsingError: PDFStreamParsingError,
+    PDFStreamWriter: PDFStreamWriter,
+    PDFString: PDFString,
+    PDFTextField: PDFTextField,
+    PDFTrailer: PDFTrailer,
+    PDFTrailerDict: PDFTrailerDict,
+    PDFWidgetAnnotation: PDFWidgetAnnotation,
+    PDFWriter: PDFWriter,
+    PDFXRefStreamParser: PDFXRefStreamParser,
+    PageEmbeddingMismatchedContextError: PageEmbeddingMismatchedContextError,
+    PageSizes: PageSizes,
+    get ParseSpeeds () { return ParseSpeeds; },
+    PngEmbedder: PngEmbedder,
+    get PrintScaling () { return PrintScaling; },
+    PrivateConstructorError: PrivateConstructorError,
+    get ReadingDirection () { return ReadingDirection; },
+    RemovePageFromEmptyDocumentError: RemovePageFromEmptyDocumentError,
+    ReparseError: ReparseError,
+    RichTextFieldReadError: RichTextFieldReadError,
+    get RotationTypes () { return RotationTypes; },
+    StalledParserError: StalledParserError,
+    StandardFontEmbedder: StandardFontEmbedder,
+    StandardFontValues: StandardFontValues,
+    get StandardFonts () { return StandardFonts; },
+    get TextAlignment () { return TextAlignment; },
+    get TextRenderingMode () { return TextRenderingMode; },
+    UnbalancedParenthesisError: UnbalancedParenthesisError,
+    UnexpectedFieldTypeError: UnexpectedFieldTypeError,
+    UnexpectedObjectTypeError: UnexpectedObjectTypeError,
+    UnrecognizedStreamTypeError: UnrecognizedStreamTypeError,
+    UnsupportedEncodingError: UnsupportedEncodingError,
+    ViewerPreferences: ViewerPreferences,
+    adjustDimsForRotation: adjustDimsForRotation,
+    appendBezierCurve: appendBezierCurve,
+    appendQuadraticCurve: appendQuadraticCurve,
+    arrayAsString: arrayAsString,
+    asNumber: asNumber,
+    asPDFName: asPDFName,
+    asPDFNumber: asPDFNumber,
+    assertEachIs: assertEachIs,
+    assertInteger: assertInteger,
+    assertIs: assertIs,
+    assertIsOneOf: assertIsOneOf,
+    assertIsOneOfOrUndefined: assertIsOneOfOrUndefined,
+    assertIsSubset: assertIsSubset,
+    assertMultiple: assertMultiple,
+    assertOrUndefined: assertOrUndefined,
+    assertPositive: assertPositive,
+    assertRange: assertRange,
+    assertRangeOrUndefined: assertRangeOrUndefined,
+    backtick: backtick,
+    beginMarkedContent: beginMarkedContent,
+    beginText: beginText,
+    breakTextIntoLines: breakTextIntoLines,
+    byAscendingId: byAscendingId,
+    bytesFor: bytesFor,
+    canBeConvertedToUint8Array: canBeConvertedToUint8Array,
+    charAtIndex: charAtIndex,
+    charFromCode: charFromCode,
+    charFromHexCode: charFromHexCode,
+    charSplit: charSplit,
+    cleanText: cleanText,
+    clip: clip,
+    closePath: closePath,
+    cmyk: cmyk,
+    colorToComponents: colorToComponents,
+    componentsToColor: componentsToColor,
+    concatTransformationMatrix: concatTransformationMatrix,
+    copyStringIntoBuffer: copyStringIntoBuffer,
+    createPDFAcroField: createPDFAcroField,
+    createPDFAcroFields: createPDFAcroFields,
+    createTypeErrorMsg: createTypeErrorMsg,
+    createValueErrorMsg: createValueErrorMsg,
+    decodeFromBase64: decodeFromBase64$1,
+    decodeFromBase64DataUri: decodeFromBase64DataUri,
+    decodePDFRawStream: decodePDFRawStream,
+    defaultButtonAppearanceProvider: defaultButtonAppearanceProvider,
+    defaultCheckBoxAppearanceProvider: defaultCheckBoxAppearanceProvider,
+    defaultDropdownAppearanceProvider: defaultDropdownAppearanceProvider,
+    defaultOptionListAppearanceProvider: defaultOptionListAppearanceProvider,
+    defaultRadioGroupAppearanceProvider: defaultRadioGroupAppearanceProvider,
+    defaultTextFieldAppearanceProvider: defaultTextFieldAppearanceProvider,
+    degrees: degrees,
+    degreesToRadians: degreesToRadians,
+    drawButton: drawButton,
+    drawCheckBox: drawCheckBox,
+    drawCheckMark: drawCheckMark,
+    drawEllipse: drawEllipse,
+    drawEllipsePath: drawEllipsePath,
+    drawImage: drawImage,
+    drawLine: drawLine,
+    drawLinesOfText: drawLinesOfText,
+    drawObject: drawObject,
+    drawOptionList: drawOptionList,
+    drawPage: drawPage,
+    drawRadioButton: drawRadioButton,
+    drawRectangle: drawRectangle,
+    drawSvgPath: drawSvgPath,
+    drawTextField: drawTextField,
+    drawTextLines: drawTextLines,
+    encodeToBase64: encodeToBase64,
+    endMarkedContent: endMarkedContent,
+    endPath: endPath,
+    endText: endText,
+    error: error,
+    escapeRegExp: escapeRegExp,
+    escapedNewlineChars: escapedNewlineChars,
+    fill: fill,
+    fillAndStroke: fillAndStroke,
+    findLastMatch: findLastMatch,
+    getType: getType$1,
+    grayscale: grayscale,
+    hasSurrogates: hasSurrogates,
+    hasUtf16BOM: hasUtf16BOM,
+    highSurrogate: highSurrogate,
+    isNewlineChar: isNewlineChar,
+    isStandardFont: isStandardFont,
+    isType: isType,
+    isWithinBMP: isWithinBMP,
+    last: last,
+    layoutCombedText: layoutCombedText,
+    layoutMultilineText: layoutMultilineText,
+    layoutSinglelineText: layoutSinglelineText,
+    lineSplit: lineSplit,
+    lineTo: lineTo,
+    lowSurrogate: lowSurrogate,
+    mergeIntoTypedArray: mergeIntoTypedArray,
+    mergeLines: mergeLines,
+    mergeUint8Arrays: mergeUint8Arrays,
+    moveTo: moveTo,
+    nextLine: nextLine,
+    normalizeAppearance: normalizeAppearance,
+    numberToString: numberToString,
+    padStart: padStart$1,
+    parseDate: parseDate,
+    pdfDocEncodingDecode: pdfDocEncodingDecode,
+    pluckIndices: pluckIndices,
+    popGraphicsState: popGraphicsState,
+    pushGraphicsState: pushGraphicsState,
+    radiansToDegrees: radiansToDegrees,
+    range: range$1,
+    rectangle: rectangle,
+    rectanglesAreEqual: rectanglesAreEqual,
+    reduceRotation: reduceRotation,
+    reverseArray: reverseArray,
+    rgb: rgb,
+    rotateAndSkewTextRadiansAndTranslate: rotateAndSkewTextRadiansAndTranslate,
+    rotateDegrees: rotateDegrees,
+    rotateInPlace: rotateInPlace,
+    rotateRadians: rotateRadians,
+    rotateRectangle: rotateRectangle,
+    scale: scale,
+    setDashPattern: setDashPattern,
+    setFillingCmykColor: setFillingCmykColor,
+    setFillingColor: setFillingColor,
+    setFillingGrayscaleColor: setFillingGrayscaleColor,
+    setFillingRgbColor: setFillingRgbColor,
+    setFontAndSize: setFontAndSize,
+    setGraphicsState: setGraphicsState,
+    setLineCap: setLineCap,
+    setLineHeight: setLineHeight,
+    setLineWidth: setLineWidth,
+    setStrokingCmykColor: setStrokingCmykColor,
+    setStrokingColor: setStrokingColor,
+    setStrokingGrayscaleColor: setStrokingGrayscaleColor,
+    setStrokingRgbColor: setStrokingRgbColor,
+    setTextMatrix: setTextMatrix,
+    showText: showText,
+    singleQuote: singleQuote,
+    sizeInBytes: sizeInBytes,
+    skewRadians: skewRadians,
+    sortedUniq: sortedUniq,
+    stroke: stroke,
+    sum: sum,
+    toCharCode: toCharCode,
+    toCodePoint: toCodePoint,
+    toDegrees: toDegrees,
+    toHexString: toHexString,
+    toHexStringOfMinLength: toHexStringOfMinLength,
+    toRadians: toRadians,
+    toUint8Array: toUint8Array,
+    translate: translate,
+    typedArrayFor: typedArrayFor,
+    utf16Decode: utf16Decode,
+    utf16Encode: utf16Encode,
+    values: values,
+    waitForTick: waitForTick
 });
 
 let fontkitPromise;
@@ -49521,6 +49605,32 @@ async function pptxToPdf(input, options = {}) {
     return generatePdf({ pages, fonts, defaultSize: DEFAULT_FONT_SIZE }, {});
 }
 
+const FONT_FAMILY_ALIASES = {
+    'kaiti sc': ['STKaiti', 'KaiTi', '楷体', '楷体_GB2312', 'serif'],
+    'kaiti tc': ['STKaiti', 'KaiTi', '楷体', 'serif'],
+    'kaiti': ['STKaiti', 'KaiTi', '楷体', 'serif'],
+    'stkaiti': ['STKaiti', 'KaiTi', '楷体', 'serif'],
+    'songti sc': ['STSong', 'SimSun', '宋体', 'NSimSun', 'serif'],
+    'st song': ['STSong', 'SimSun', '宋体', 'serif'],
+    'heiti sc': ['STHeiti', 'SimHei', '黑体', 'Microsoft YaHei', 'sans-serif'],
+    'pingfang sc': ['Microsoft YaHei', '微软雅黑', 'sans-serif'],
+    'hiragino sans gb': ['Microsoft YaHei', '微软雅黑', 'sans-serif']
+};
+function fontFamilyStack(typeface, customAlias) {
+    const clean = (f) => String(f).trim().replace(/["';,()]/g, '').trim();
+    const valid = (f) => f && /^[A-Za-z0-9_\-\u0080-\uFFFF ]+$/.test(f);
+    const face = clean(typeface);
+    const isKaiti = face.toLowerCase().includes('kaiti');
+    const families = isKaiti
+        ? ['pptx-kaiti-latin', face, 'pptx-symbol', ...(FONT_FAMILY_ALIASES[face.toLowerCase()] ?? [])]
+        : [face, 'pptx-symbol', ...(FONT_FAMILY_ALIASES[face.toLowerCase()] ?? [])];
+    return families.filter(valid).join(', ');
+}
+function textRotationDeg(rotation, flipH, flipV) {
+    const mirrored = Boolean(flipH) !== Boolean(flipV);
+    return mirrored ? 0 : rotation;
+}
+
 const FONT_STACK = "'Microsoft YaHei','微软雅黑','PingFang SC','Hiragino Sans GB','Source Han Sans SC'," +
     "'Noto Sans CJK SC',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif";
 function esc(value) {
@@ -50784,7 +50894,7 @@ async function pptxToBlocks(input, options = {}) {
 }
 
 /**
- * marked v18.4.2 - a markdown parser
+ * marked v18.2.1 - a markdown parser
  * Copyright (c) 2018-2026, MarkedJS. (MIT License)
  * Copyright (c) 2011-2018, Christopher Jeffrey. (MIT License)
  * https://github.com/markedjs/marked
@@ -50795,90 +50905,81 @@ async function pptxToBlocks(input, options = {}) {
  * The code in this file is generated from files in ./src/
  */
 
-function ne(){return {async:false,breaks:false,extensions:null,gfm:true,hooks:null,pedantic:false,renderer:null,silent:false,tokenizer:null,walkTokens:null}}var E=ne();function Se(a){E=a;}var J={exec:()=>null};function V$1(a){let e=[];return t=>{let n=Math.max(0,Math.min(3,t-1)),r=e[n];return r||(r=a(n),e[n]=r),r}}function g(a,e=""){let t=typeof a=="string"?a:a.source,n={replace:(r,s)=>{let i=typeof s=="string"?s:s.source;return i=i.replace(O.caret,"$1"),t=t.replace(r,i),n},getRegex:()=>new RegExp(t,e)};return n}var _e=((a="")=>{try{return !!new RegExp("(?<=1)(?<!1)"+a)}catch{return  false}})(),Ve="^ *([^\\n ].*)\\n {0,3}((?:\\| *)?:?-+:? *(?:\\| *:?-+:? *)*(?:\\| *)?)",O={codeRemoveIndent:/^(?: {0,3}\t| {1,4})/gm,listInterruptsParagraph:/^ {0,3}(?:[*+-]|0{0,8}1[.)])[ \t]+[^ \t\n]/,indentCodeCompensation:/^( {1,3})(?:`{3}|~{3})/,beginningSpace:/^[ \t]{1,3}/,endingHash:/#$/,startingSpaceChar:/^ /,endingSpaceChar:/ $/,endingSpaceTabChar:/[ \t]$/,nonSpaceChar:/[^ ]/,newLineCharGlobal:/\n/g,tabCharGlobal:/\t/g,leadingSpaceTab:/^[ \t]+/,leadingSpaceTabGlobal:/^[ \t]+/gm,multipleSpaceGlobal:/\s+/g,multipleSpaceTabGlobal:/[ \t\r\n]+/g,blankLine:/^[ \t]*$/,doubleBlankLine:/\n[ \t]*\n[ \t]*$/,textIndentedContinuation:/^(?:\n(?: {4}| {0,3}\t)[ \t]*[^ \t\n][^\n]*)+/,blockquoteStart:/^ {0,3}>/,blockquoteSetextReplace:/\n {0,3}((?:=+|-+)[ \t]*)(?=\n|$)/g,blockquoteSetextReplace2:/^ {0,3}>[ \t]?/gm,blockquoteMarkerWhitespace:/^( {0,3}>)(\t[ \t]*)/gm,blockquoteFenceOpen:/^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/,blockquoteFenceClose:/^ {0,3}(`{3,}|~{3,})[ \t]*$/,blockquoteListItemStart:/^ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)/,nestedBlockMarker:/^ {0,3}(?:(?:[*+-]|\d{1,9}[.)])(?: |$)|> ?)/,listSetextUnderline:/^ {0,3}(?:=+|-+)[ \t]*$/,setextContinuationIndent:/\n[ \t]+/g,listReplaceNesting:/^ {1,4}(?=( {4})*[^ ])/g,listIsTask:/^\[[ xX]\][ \t]+\S/,listReplaceTask:/^\[[ xX]\][ \t]+/,listTaskCheckbox:/\[[ xX]\]/,anyLine:/\n.*\n/,hrefBrackets:/^<(.*)>$/,tableHeader:new RegExp(Ve+"(?:\\n|$)"),tableDelimiter:/[:|]/,tableContent:/[^ \t\r\n]/,tableAlignChars:/^\||\| *$/g,tableRowBlankLine:/\n[ \t]*$/,tableAlignRight:/^ *-+: *$/,tableAlignCenter:/^ *:-+: *$/,tableAlignLeft:/^ *:-+ *$/,startATag:/^<a /i,endATag:/^<\/a>/i,startPreScriptTag:/^<(pre|code|kbd|script)(\s|>)/i,endPreScriptTag:/^<\/(pre|code|kbd|script)(\s|>)/i,startAngleBracket:/^</,endAngleBracket:/>$/,pedanticHrefTitle:/^([^'"]*[^\s])\s+(['"])(.*)\2/,unicodeAlphaNumeric:/[\p{L}\p{N}]/u,numericCharacterReference:/&#(?:(\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));/,numericCharacterReferenceOrAmpersand:/&#(?:(\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g,escapeTest:/[&<>"']/,escapeReplace:/[&<>"']/g,escapeTestNoEncode:/[<>"']|&(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/,escapeReplaceNoEncode:/[<>"']|&(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g,caret:/(^|[^\[])\^/g,percentDecode:/%25/g,findPipe:/\|/g,splitPipe:/ \|/,slashPipe:/\\\|/g,carriageReturn:/\r\n|\r/g,spaceLine:/^ +$/gm,notSpaceStart:/^\S*/,endingNewline:/\n$/,listItemRegex:a=>new RegExp(`^( {0,3}${a})((?:[	 ][^\\n]*)?(?:\\n|$))`),nextBulletRegex:V$1(a=>new RegExp(`^ {0,${a}}(?:[*+-]|\\d{1,9}[.)])((?:[ 	][^\\n]*)?(?:\\n|$))`)),hrRegex:V$1(a=>new RegExp(`^ {0,${a}}((?:-[ 	]*){3,}|(?:_[ 	]*){3,}|(?:\\*[ 	]*){3,})(?:\\n+|$)`)),fencesBeginRegex:V$1(a=>new RegExp(`^ {0,${a}}(?:\`{3,}(?=[^\`\\n]*(?:\\n|$))|~~~)`)),headingBeginRegex:V$1(a=>new RegExp(`^ {0,${a}}#{1,6}(?:[ \\t\\n]|$)`)),pedanticHeadingBeginRegex:V$1(a=>new RegExp(`^ {0,${a}}#`)),htmlBeginRegex:V$1(a=>new RegExp(`^ {0,${a}}(?:</?(?:${$e})(?:[ \\t]+|\\n|$|/?>)|<(?:(?:script|pre|style|textarea)(?:[\\s>]|$)|!--)|<\\?|<![A-Za-z]|<!\\[CDATA\\[)`,"i")),blockquoteBeginRegex:V$1(a=>new RegExp(`^ {0,${a}}>`)),nestedContainerMarkers:/^(?: {0,3}(?:(?:[*+-]|\d{1,9}[.)])[ \t]+|>[ \t]?))+/,listTextInterrupt:/^(?:[><]|#{1,6}(?:[ \t]|$)|```|~~~|(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)|(?:=+|-+)[ \t]*$|(?:[-*_][ \t]*){3,}$)|\|/},Tt=/^(?:[ \t]*(?:\n|$))+/,wt=/^((?: {4}| {0,3}\t)[^\n]+(?:\n(?:[ \t]*(?:\n|$))*)?)+/,Pt=/^ {0,3}(`{3,}(?=[^`\n]*(?:\n|$))|~{3,})([^\n]*)(?:\n|$)(?:|([\s\S]*?)(?:\n|$))(?: {0,3}(?:(?=`)\1`*|(?=~)\1~*)[ \t]*(?=\n|$)|$)/,ce=/^ {0,3}((?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/,yt=/^ {0,3}(#{1,6})(?=[ \t\n]|$)(.*)(?:\n+|$)/,he=/ {0,3}#{1,6}(?:[ \t\n]|$)/,Ce=/ {0,3}(?:[*+-]|\d{1,9}[.)])/,$e="address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|meta|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul",de=g(" {0,3}(?:</?(?:tag)(?:[ \\t]+|\\n|/?>)|<(?:(?:script|pre|style|textarea)(?:[\\s>]|$)|!--)|<\\?|<![A-Za-z]|<!\\[CDATA\\[)").replace("tag",$e).getRegex(),Je=/^(?!bull |blockCode|fences|blockquote|heading|html|table)((?:.|\n(?![ \t]*\n|listInterrupt|fences|blockquote|heading|hr|html|table))+?)\n {0,3}(=+|-+)[ \t]*(?:\n+|$)/,Ye=(a,e=O.listInterruptsParagraph)=>g(Je).replace("listInterrupt",e).replace(/bull/g,Ce).replace(/blockCode/g,/(?: {4}| {0,3}\t)/).replace(/fences/g,/ {0,3}(?:`{3,}(?=[^`\n]*(?:\n|$))|~{3,})/).replace(/blockquote/g,/ {0,3}>/).replace(/heading/g,a).replace(/hr/g,/ {0,3}(?:(?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/).replace(/\|table/g,"").replace(/html/g,de).getRegex(),Qe=Ye(he),Ue=g(Je).replace("listInterrupt",O.listInterruptsParagraph).replace(/bull/g,Ce).replace(/blockCode/g,/(?: {4}| {0,3}\t)/).replace(/fences/g,/ {0,3}(?:`{3,}(?=[^`\n]*(?:\n|$))|~{3,})/).replace(/blockquote/g,/ {0,3}>/).replace(/heading/g,he).replace(/hr/g,/ {0,3}(?:(?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/).replace(/table/g,/ {0,3}\|?(?:[:\- ]*\|)+[\:\- ]*\n/).replace(/html/g,de).getRegex(),Le=/^([^\n]+(?:\n(?!hr|heading|lheading|blockquote|fences|list|html|table|[ \t]+\n)[^\n]+)*)/,St=/^[^\n]+/,Ae=/(?!\s*\])(?:\\[\s\S]|[^\[\]\\\n]|\n(?![ \t]*\n))+/,_t=g(/^ {0,3}\[(label)\]: *(?:\n[ \t]*)?([^<\s][^\s]*|<(?:\\.|[^\n<>\\])*>)(?:(?: +(?:\n[ \t]*)?| *\n[ \t]*)(title))? *(?:\n+|$)/).replace("label",Ae).replace("title",/(?:"(?:\\[^\n]|\\(?=\n)|[^"\\\n]|\n(?![ \t]*\n))*"|'(?:\\[^\n]|\\(?=\n)|[^'\\\n]|\n(?![ \t]*\n))*'|\((?:\\[^\n]|\\(?=\n)|[^()\\\n]|\n(?![ \t]*\n))*\))/).getRegex(),It=g(/^(bull)([ \t][^\n]*?)?(?:\n|$)/).replace(/bull/g,Ce).getRegex(),Ee=/<!--(?:-?>|[\s\S]*?(?:-->|$))/,Ct=g("^ {0,3}(?:<(script|pre|style|textarea)(?:[\\s>]|$)[\\s\\S]*?(?:</(?:script|pre|style|textarea)>[^\\n]*\\n*|$)|comment[^\\n]*(\\n+|$)|<(?=\\?)[\\s\\S]*?(?:\\?>[^\\n]*\\n*|$)|<![A-Z][\\s\\S]*?(?:>[^\\n]*\\n*|$)|<!\\[CDATA\\[[\\s\\S]*?(?:\\]\\]>[^\\n]*\\n*|$)|</?(tag)(?:[ \\t]+|\\n|/?>|$)[\\s\\S]*?(?:(?:\\n[ 	]*)+\\n|$)|<(?!(?:script|pre|style|textarea)(?![a-z0-9-]))([a-z][a-z0-9-]*)(?:attribute)*?[ \\t]*/?>(?=[ \\t]*(?:\\n|$))[\\s\\S]*?(?:(?:\\n[ 	]*)+\\n|$)|</[a-z][a-z0-9-]*[ \\t]*>(?=[ \\t]*(?:\\n|$))[\\s\\S]*?(?:(?:\\n[ 	]*)+\\n|$))","i").replace("comment",Ee).replace("tag",$e).replace("attribute",/[ \t]+[a-zA-Z:_][\w.:-]*(?:[ \t]*=[ \t]*"[^"\n]*"|[ \t]*=[ \t]*'[^'\n]*'|[ \t]*=[ \t]*[^\s"'=<>`]+)?/).getRegex(),ze=(a,e=he)=>g(Le).replace("hr",ce).replace("heading",e).replace("|lheading","").replace("|table","").replace("blockquote"," {0,3}>").replace("fences"," {0,3}(?:`{3,}(?=[^`\\n]*(?:\\n|$))|~~~)[^\\n]*(?:\\n|$)").replace("list",a).replace("html",de).getRegex(),$t=ze(O.listInterruptsParagraph),Me=/ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|\n|$)/,Lt=ze(Me),Ke=/ {0,3}> ?(?:(?!blank)(paragraph)|[^\n]*)(?:\n|$)/,et$1=a=>g(/^(first)(?:next)*/).replace("first",g(Ke).replace("blank",/[ \t]*(?:\n|$)| {4}/).getRegex()).replace("next",g(Ke).replace("blank",/[ \t]*(?:\n|$)/).getRegex()).replace(/paragraph/g,a).getRegex(),At=et$1(Lt),Be={blockquote:At,code:wt,def:_t,fences:Pt,heading:yt,hr:ce,html:Ct,lheading:Qe,lheadingAfterDef:g(Qe).replace("(?: {4}| {0,3}\\t)|","").getRegex(),list:It,newline:Tt,paragraph:$t,table:J,text:St},Et=g(Ve+"(?:\\n((?:(?! *\\n|hr|heading|blockquote|code|fences|list|html).*(?:\\n|$))*)\\n*|$)").replace("hr",ce).replace("heading",he).replace("blockquote"," {0,3}>").replace("code","(?: {4}| {0,3}	)[^\\n]").replace("fences"," {0,3}(?:`{3,}(?=[^`\\n]*(?:\\n|$))|~~~)[^\\n]*(?:\\n|$)").replace("list",Me).replace("html",de).getRegex(),zt={...Be,lheading:Ue,lheadingAfterDef:g(Ue).replace("(?: {4}| {0,3}\\t)|","").getRegex(),table:Et,paragraph:g(Le).replace("hr",ce).replace("heading",he).replace("|lheading","").replace("table",O.tableHeader).replace("blockquote"," {0,3}>").replace("fences"," {0,3}(?:`{3,}(?=[^`\\n]*(?:\\n|$))|~~~)[^\\n]*(?:\\n|$)").replace("list",O.listInterruptsParagraph).replace("html",de).getRegex()},tt=/ {0,3}#{1,6}(?:\s|$)/,Mt=Ye(tt,/bull /),Bt={...Be,blockquote:et$1(ze(Me,tt)),html:g(`^ *(?:comment(?: *\\n|\\s*$)|<(tag)[\\s\\S]+?</\\1>(?: *\\n{2,}|\\s*$)|<tag(?:"[^"]*"|'[^']*'|\\s[^'"/>\\s]*)*?/?>(?: *\\n{2,}|\\s*$))`).replace("comment",Ee).replace(/tag/g,"(?!(?:a|em|strong|small|s|cite|q|dfn|abbr|data|time|code|var|samp|kbd|sub|sup|i|b|u|mark|ruby|rt|rp|bdi|bdo|span|br|wbr|ins|del|img)\\b)\\w+(?!:|[^\\w\\s@]*@)\\b").getRegex(),def:/^ *\[([^\]]+)\]: *<?([^\s>]+)>?(?: +(["(][^\n]+[")]))? *(?:\n+|$)/,heading:/^(#{1,6})(.*)(?:\n+|$)/,fences:J,lheading:/^(.+?)\n {0,3}(=+|-+) *(?:\n+|$)/,paragraph:g(Le).replace("hr",ce).replace("heading",` *#{1,6} *[^
-]`).replace("|table","").replace("blockquote"," {0,3}>").replace("|fences","").replace("|list","").replace("|html","").replace("lheading",Mt).getRegex()},Dt=/^\\([!"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])/,qt=/^(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/,nt=/^( {2,}|\\)\n(?!\s*$)[ \t]*/,Ht=/^(`+|[^`])(?:(?= {2,}\n)|[\s\S]*?(?:(?=[\\<!\[`*_]|\b_|$)|[^ ](?= {2,}\n)))/,W=/[\p{P}\p{S}]/u,re=/[\s\p{P}\p{S}]/u,se=/[^\s\p{P}\p{S}]/u,jt=g(/^((?![*_])punctSpace)/,"u").replace(/punctSpace/g,re).getRegex(),Nt=/[\p{Pi}\p{Ps}"']/u,rt=/(?!~)[\p{P}\p{S}]/u,Zt=/(?!~)[\s\p{P}\p{S}]/u,vt=/(?:[^\s\p{P}\p{S}]|~)/u,Wt=g(/link|precode-code|html/,"g").replace("link",/\[(?:[^\[\]`]|(?<a>`+)[^`]+\k<a>(?!`))*?\]\((?:\\[\s\S]|[^\\\(\)]|\((?:\\[\s\S]|[^\\\(\)])*\))*\)/).replace("precode-",_e?"(?<!`)()":"(^^|[^`])").replace("code",/(?<b>`+)[^`]+\k<b>(?!`)/).replace("html",/<(?! )(?:[^<>]*?>|(?=[^<>]*<))/).getRegex(),st=/^(?:\*+(?:((?!\*)punct)|([^\s*]))?)|^_+(?:((?!_)punct)|([^\s_]))?/,Ft=g(st,"u").replace(/punct/g,W).getRegex(),Gt=g(st,"u").replace(/punct/g,rt).getRegex(),Qt=/^(?:\*+(?:((?!\*)(?!openQuote)punct)|([^\s*]))?)|^_+(?:((?!_)(?!openQuote)punct)|([^\s_]))?/,Ut=g(Qt,"u").replace(/openQuote/g,Nt).replace(/punct/g,W).getRegex(),it="^[^_*]*?__[^_*]*?\\*[^_*]*?(?=__)|[^*]+(?=[^*])|(?!\\*)punct(\\*+)(?=[\\s]|$)|notPunctSpace(\\*+)(?!\\*)(?=punctSpace|$)|(?!\\*)punctSpace(\\*+)(?=notPunctSpace)|[\\s](\\*+)(?!\\*)(?=punct)|(?!\\*)punct(\\*+)(?!\\*)(?=punct)|notPunctSpace(\\*+)(?=notPunctSpace)",Kt=g(it,"gu").replace(/notPunctSpace/g,se).replace(/punctSpace/g,re).replace(/punct/g,W).getRegex(),Xt=g(it,"gu").replace(/\(\?=\[\\s\]\|\$\)/g,"(?=~*(?:[\\s]|$))").replace(/\(\?=punctSpace\|\$\)/g,"(?=~*(?:punctSpace|$))").replace(/\(\?=notPunctSpace\)/g,`(?=~*${se.source})`).replace(/\(\?=punct\)/g,"(?=~*punct)").replace(/notPunctSpace/g,vt).replace(/punctSpace/g,Zt).replace(/punct/g,rt).getRegex(),Vt="^[^_*]*?__[^_*]*?\\*[^_*]*?(?=__)|[^*]+(?=[^*])|(?!\\*)punct(\\*+)(?=[\\s]|$)|notPunctSpace(\\*+)(?!\\*)(?=punctSpace|$)|(?!\\*)[\\s](\\*+)(?=notPunctSpace)|[\\s](\\*+)(?!\\*)(?=punct)|(?!\\*)punct(\\*+)(?!\\*)(?=punct)|(?:(?!\\*)punct|notPunctSpace)(\\*+)(?!\\*)(?=notPunctSpace)",Jt=g(Vt,"gu").replace(/notPunctSpace/g,se).replace(/punctSpace/g,re).replace(/punct/g,W).getRegex(),Yt=g("^[^_*]*?\\*\\*[^_*]*?_[^_*]*?(?=\\*\\*)|[^_]+(?=[^_])|(?!_)punct(_+)(?=[\\s]|$)|notPunctSpace(_+)(?!_)(?=punctSpace|$)|(?!_)punctSpace(_+)(?=notPunctSpace)|[\\s](_+)(?!_)(?=punct)|(?!_)punct(_+)(?!_)(?=punct)","gu").replace(/notPunctSpace/g,se).replace(/punctSpace/g,re).replace(/punct/g,W).getRegex(),en="^[^_*]*?\\*\\*[^_*]*?_[^_*]*?(?=\\*\\*)|[^_]+(?=[^_])|(?!_)punct(_+)(?=[\\s]|$)|notPunctSpace(_+)(?!_)(?=punctSpace|$)|(?!_)[\\s](_+)(?=notPunctSpace)|[\\s](_+)(?!_)(?=punct)|(?!_)punct(_+)(?!_)(?=punct)|(?:(?!_)punct|notPunctSpace)(_+)(?!_)(?=notPunctSpace)",tn=g(en,"gu").replace(/notPunctSpace/g,se).replace(/punctSpace/g,re).replace(/punct/g,W).getRegex(),nn=g(/^~~?(?:((?!~)punct)|[^\s~])/,"u").replace(/punct/g,W).getRegex(),rn="^[^~]+(?=[^~])|(?!~)punct(~~?)(?=[\\s]|$)|notPunctSpace(~~?)(?!~)(?=punctSpace|$)|(?!~)punctSpace(~~?)(?=notPunctSpace)|[\\s](~~?)(?!~)(?=punct)|(?!~)punct(~~?)(?!~)(?=punct)|notPunctSpace(~~?)(?=notPunctSpace)",sn=g(rn,"gu").replace(/notPunctSpace/g,se).replace(/punctSpace/g,re).replace(/punct/g,W).getRegex(),on$1=/\\([!"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])/g,an=g(/(`+)(?:[^`]|[^`][\s\S]*?[^`])\1(?!`)|`+|\\(punct)/,"gu").replace(/punct/g,W).getRegex(),ln$1=g(/^<(scheme:[^ \x00-\x1f<>]*|email)>/).replace("scheme",/[a-zA-Z][a-zA-Z0-9+.-]{1,31}/).replace("email",/[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+(@)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+(?![-_])/).getRegex(),un=g(Ee).replace("(?:-->|$)","-->").getRegex(),pn=g("^comment|^</[a-zA-Z][a-zA-Z0-9-]*\\s*>|^<[a-zA-Z][a-zA-Z0-9-]*(?:attribute)*?\\s*/?>|^<\\?[\\s\\S]*?\\?>|^<![a-zA-Z]+\\s[\\s\\S]*?>|^<!\\[CDATA\\[[\\s\\S]*?\\]\\]>").replace("comment",un).replace("attribute",/\s+[a-zA-Z:_][\w.:-]*(?:\s*=\s*"[^"]*"|\s*=\s*'[^']*'|\s*=\s*[^\s"'=<>`]+)?/).getRegex(),ot$1=/\[(?:\\[\s\S]|[^\[\]\\])*\]/,ke=g(/(?:\[(?:brackets|\\[\s\S]|[^\[\]\\])*\]|\\[\s\S]|`+(?!`)[^`]*?`+(?!`)|``+(?=\])|[^\[\]\\`])*?/).replace("brackets",ot$1).getRegex(),xe=/\\[^ \t\n\x00-\x1f]|\\(?=[ \t\n])|[^ \t\n\x00-\x1f\\()]/,cn=g(/\((?:char)*\)/).replace("char",xe).getRegex(),hn=g(/\((?:char|p1)*\)/).replace("char",xe).replace("p1",cn).getRegex(),dn=g(/\((?:char|p2)*\)/).replace("char",xe).replace("p2",hn).getRegex(),gn=g(/(?!<)(?:char|p3)+/).replace("char",xe).replace("p3",dn).getRegex(),fn=g(/^!?\[(label)\]\([ \t\n]*(href)(?:(?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)(title))?[ \t\n]*\)/).replace("label",ke).replace("href",g(/<(?:\\.|[^\n<>\\])*>|bareHref|(?=\))/).replace("bareHref",gn).getRegex()).replace("title",/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)/).getRegex(),kn=g(/^!?\[(label)\]\[(ref)\]/).replace("label",ke).replace("ref",Ae).getRegex(),xn=g(/^!?\[(ref)\](?:\[\])?/).replace("ref",Ae).getRegex(),Xe=/(?!\s*\])(?:\\[\s\S]|[^\[\]\\]){1,999}/,mn=g(/(?:[^\[\]\\`]*(?:\[(?:brackets|\\[\s\S]|[^\[\]\\])*\]|\\[\s\S]|`+(?!`)[^`]*?`+(?!`)|``+(?=\]))){0,999}?[^\[\]\\`]*?/).replace("brackets",ot$1).getRegex(),bn=g("reflink|nolink(?!\\()","g").replace("reflink",g(/^!?\[(label)\]\[(ref)\]/).replace("label",mn).replace("ref",Xe).getRegex()).replace("nolink",g(/^!?\[(ref)\](?:\[\])?/).replace("ref",Xe).getRegex()).getRegex(),De=/[hH][tT][tT][pP][sS]?|[fF][tT][pP]/,at=/[a-zA-Z0-9-_]+(?:\.[a-zA-Z0-9-_]*[a-zA-Z0-9])+(?![\w-])/,lt=g(/[A-Za-z0-9._+-]+@domain/).replace("domain",at).getRegex(),Rn=g(/(?:mailto:email|xmpp:email(?:\/[A-Za-z0-9@.]+)?)/).replace(/email/g,lt).getRegex(),qe={_backpedal:J,anyPunctuation:on$1,anyPunctuationOutsideCode:an,autolink:ln$1,blockSkip:Wt,br:nt,code:qt,del:J,delLDelim:J,delRDelim:J,emStrongLDelim:Ft,emStrongRDelimAst:Kt,emStrongRDelimUnd:Yt,escape:Dt,link:fn,nolink:xn,punctuation:jt,reflink:kn,reflinkSearch:bn,tag:pn,text:Ht,url:J},On={...qe,emStrongLDelim:Ut,emStrongRDelimAst:Jt,emStrongRDelimUnd:tn,link:g(/^!?\[(label)\]\((.*?)\)/).replace("label",ke).getRegex(),reflink:g(/^!?\[(label)\]\s*\[([^\]]*)\]/).replace("label",ke).getRegex()};function ut(a){return g(/^(?:emailHead[^a-zA-Z0-9](?=emailProtocol)|(`+|~+|[^`~])(?:(?=[`~])|(?= {2,}\n)|emailAhead[\s\S]*?(?:(?=[\\<!\[`*~_]|\b_|protocolStart(?:protocol):\/\/|wwwStart|$)|[^ ](?= {2,}\n)|[^a-zA-Z0-9](?=emailProtocol)emailTail)))/).replace("emailHead",a?/[A-Za-z0-9.+-]+(?=@)|/:"").replace("emailAhead",a?/(?=[a-zA-Z0-9.!#$%&'*+\/=?_`{\|}~-]+@)|/:"").replace("emailTail",a?/|[^a-zA-Z0-9.!#$%&'*+\/=?_`{\|}~-](?=[a-zA-Z0-9.!#$%&'*+\/=?_`{\|}~-]+@)/:"").replace("protocolStart",_e?"(?<![a-zA-Z])":"").replace("protocol",De).replace(/emailProtocol/g,/(?:mailto|xmpp):/).replace("wwwStart",_e?"(?<![^\\s*_~(])www\\.":"www\\.").getRegex()}function pt(a){return g(a).replace("\\b_","\\b_| {2,}\\n").replace(/\{2,\}/g,"*").getRegex()}var pe={...qe,emStrongRDelimAst:Xt,emStrongLDelim:Gt,delLDelim:nn,delRDelim:sn,url:g(/^emailProtocol|^((?:protocol):\/\/|www\.)(?:[a-zA-Z0-9\-]+\.?)+[^\s<]*|^email/).replace("emailProtocol",Rn).replace("protocol",De).replace("email",g(lt).replace("@","(@)").getRegex()).getRegex(),_backpedal:/(?:[^?!.,:;*_'"~()&]+|\([^)]*\)|&(?![a-zA-Z0-9]+;$)|[?!.,:;*_'"~)]+(?!$))+/,del:/^(~~?)(?=[^\s~])((?:\\[\s\S]|[^\\])*?(?:\\[\s\S]|[^\s~\\]))\1(?=[^~]|$)/,text:ut(true)},ct={...pe,br:g(nt).replace("{2,}","*").getRegex(),text:pt(pe.text)},Ie={bare:g(/(^|[^A-Za-z0-9._+-])[A-Za-z0-9._+-]+(?=@domain)/,"g").replace("domain",at).getRegex(),urlStart:g(/^(?:(?:protocol):\/\/|www\.[a-zA-Z0-9-]|(?:mailto|xmpp):)/).replace("protocol",De).getRegex(),text:ut(false)},Tn={...Ie,text:pt(Ie.text)};function ht(a){if(a.url===pe.url){if(a.text===pe.text)return Ie;if(a.text===ct.text)return Tn}}var ge={normal:Be,gfm:zt,pedantic:Bt},ie={normal:qe,gfm:pe,breaks:ct,pedantic:On};var wn={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"},dt=a=>wn[a];function S(a,e){if(e){if(O.escapeTest.test(a))return a.replace(O.escapeReplace,dt)}else if(O.escapeTestNoEncode.test(a))return a.replace(O.escapeReplaceNoEncode,dt);return a}function ft(a){return O.numericCharacterReference.test(a)?a.replace(O.numericCharacterReferenceOrAmpersand,(e,t,n)=>{if(t===void 0&&n===void 0)return "&amp;";let r=t===void 0?Number.parseInt(n,16):Number.parseInt(t,10);return r===0||r>1114111||r>=55296&&r<=57343?"\uFFFD":r===38?"&amp;":String.fromCodePoint(r)}):a}function He(a){try{a=encodeURI(a).replace(O.percentDecode,"%");}catch{return null}return a}function me(a,e){let n=a.replace(O.findPipe,(r,s,i)=>{let o=false,l=s;for(;--l>=0&&i[l]==="\\";)o=!o;return o?"|":" |"}).split(O.splitPipe);if(O.tableContent.test(n[0])||n.shift(),n.length>0&&!O.tableContent.test(n[n.length-1])&&n.pop(),e)if(n.length>e)n.splice(e);else for(;n.length<e;)n.push("");for(let r=0;r<n.length;r++){let s=n[r],i=s.search(O.tableContent);if(i===-1){n[r]="";continue}let o=s.length;for(;!O.tableContent.test(s[o-1]);)o--;n[r]=s.slice(i,o).replace(O.slashPipe,"|");}return n}function H(a,e,t){let n=a.length;if(n===0)return "";let r=0;for(;r<n;){let s=a.charAt(n-r-1);if(s===e&&true)r++;else break}return a.slice(0,n-r)}function be(a){let e=a.length;for(;e>0;){let t=a.charCodeAt(e-1);if(t!==32&&t!==9&&t!==10)break;e--;}return a.slice(0,e)}function je(a){let e=a.split(`
-`),t=e.length-1;for(;t>=0&&O.blankLine.test(e[t]);)t--;return e.length-t<=2?a:e.slice(0,t+1).join(`
-`)}function ae(a,e=false){let t=e?O.multipleSpaceGlobal:O.multipleSpaceTabGlobal;return a.trim().replace(t," ").toLowerCase().toUpperCase().toLowerCase()}function Ne(a,e){if(a.indexOf(e[0])===-1&&a.indexOf(e[1])===-1)return  -1;let t=0;for(let n=0;n<a.length;n++)if(a[n]==="\\")n++;else if(a[n]===e[0])t++;else if(a[n]===e[1]&&(t--,t<0))return n;return t>0?-2:-1}var oe=new WeakMap;function Ze(a){let e={"*":-1,_:-1},t=-1,n=a.length;for(let r=0;r<n;r++){let s=a[r];if(s!=="*"&&s!=="_"&&s!=="~")continue;let i=r===0?`
-`:a[r-1],o=r+1;for(;o<n&&a[o]===s;)o++;i!==" "&&i!=="	"&&i!==`
-`&&i!=="\r"&&i!=="\f"&&(s==="~"?t=r:e[s]=r),r=o-1;}return {maskedSrc:a,lastPossibleEmStrongCloserIndex:e,lastPossibleDelCloserIndex:t}}function kt(a,e){let t=Ze(e),n=oe.get(a);n?n.push(t):oe.set(a,[t]);}function xt(a){let e=oe.get(a);e&&(e.pop(),e.length===0&&oe.delete(a));}function Re(a,e,t){let n=oe.get(a)?.at(-1);return n&&n.maskedSrc===e?n.lastPossibleEmStrongCloserIndex[t]:Ze(e).lastPossibleEmStrongCloserIndex[t]}function Oe(a,e){let t=oe.get(a)?.at(-1);return t&&t.maskedSrc===e?t.lastPossibleDelCloserIndex:Ze(e).lastPossibleDelCloserIndex}function Y(a,e=0){let t=e,n="";for(let r of a)if(r==="	"){let s=4-t%4;n+=" ".repeat(s),t+=s;}else n+=r,t++;return n}function mt(a){let e,t=false;return a.map(n=>{if(t)return n;let{depth:r,expanded:s,keptIndent:i,content:o}=Pn(n,e?.depth??1/0);if(e?.depth!==r&&(e=void 0),e){let c=O.blockquoteFenceClose.exec(o)?.[1];return !c||c[0]!==e.marker[0]||c.length<e.marker.length?i:(e=void 0,s)}if(t=O.blockquoteListItemStart.test(o),t)return n;let l=O.blockquoteFenceOpen.exec(o)?.[1];return l&&(e={marker:l,depth:r}),s}).join(`
-`)}function Pn(a,e){let t=0,n=0,r=0,s=0,i="";for(;r<e;){let p=t,u=n;for(;a[p]===" "||a[p]==="	";)u+=gt(a[p],u),p++;if(a[p]!==">"||u-s>3)break;i+=" ".repeat(u-n)+">",r++,t=p+1,n=u+1,s=a[t]===" "||a[t]==="	"?n+1:n;}if(r===0)return {depth:r,expanded:a,keptIndent:a,content:a};let o="",l="";for(;(a[t]===" "||a[t]==="	")&&n<s+4;){let p=gt(a[t],n);o+=" ".repeat(p),l+=n<s&&p>1?" ".repeat(p):a[t],n+=p,t++;}let c=a.slice(t);return {depth:r,expanded:i+o+c,keptIndent:i+l+c,content:" ".repeat(Math.max(0,n-s))+c}}function gt(a,e){return a==="	"?4-e%4:1}function yn(a,e){let t="";for(let n=0;n<a.length;n++){if(a[n]==="`"){let r=e.inline.code.exec(a.slice(n));if(r){t+=r[0],n+=r[0].length-1;continue}}if(a[n]==="\\"&&(a[n+1]==="["||a[n+1]==="]")){t+=a[n+1],n++;continue}t+=a[n];}return t}function bt(a,e,t,n,r){let s=e.href,i=e.title||null,o=yn(a[1],r),l=a[0].charAt(0)==="!",c=n.state.inLink,p=n.state.linkEmitted,u=n.state.inRawBlock;n.state.inLink=true,n.state.linkEmitted=false;let x=n.inlineTokens(a[1]),b=n.state.linkEmitted;if(n.state.linkEmitted=p,n.state.inLink=c,!l){if(b){n.state.inRawBlock=u;return}n.state.linkEmitted=true;}return {type:l?"image":"link",raw:t,href:s,title:i,text:o,tokens:x}}function Sn(a,e,t,n){let r=t.other.indentCodeCompensation.exec(a);if(r===null)return e;let s=r[1].length;return e.split(`
-`).map(i=>{let o=t.other.beginningSpace.exec(i);if(o===null)return i;let[l]=o,c=l.indexOf("	");if(c!==-1&&c<s){if(n)return " ".repeat(4-s)+i.slice(c+1);if(a[s]==="~")return i}return i.slice(Math.min(l.length,s))}).join(`
-`)}function _n(a,e,t){if(a==="?")return a;if(a){let r=t.other.blockquoteFenceClose.exec(e);return r&&r[1][0]===a[0]&&r[1].length>=a.length?"":a}let n=0;for(;n<3&&e[n]===" ";)n++;return e[n]==="<"||t.other.blockquoteStart.test(e)||t.other.blockquoteListItemStart.test(e)?"?":e[n]!=="`"&&e[n]!=="~"?"":t.other.blockquoteFenceOpen.exec(e)?.[1]??""}function Rt(a,e,t){let n=a,r;for(;!e.test(n)&&(r=t.other.nestedBlockMarker.exec(n));)n=n.slice(r[0].length);return n}function Ot(a,e,t,n){if(!e.includes("<"))return  false;for(let r=0;r<e.length;r++){if(e[r]==="\\"){r++;continue}if(e[r]==="`"){let o=n.inline.code.exec(e.slice(r));if(o){r+=o[0].length-1;continue}}if(e[r]!=="<")continue;let s=a.slice(t+r),i=n.inline.tag.exec(s)||n.inline.autolink.exec(s);if(i){if(i[0].length>e.length-r)return  true;r+=i[0].length-1;}}return  false}var L$1=class L{options;rules;lexer;constructor(e){this.options=e||E;}space(e){let t=this.rules.block.newline.exec(e);if(t&&t[0].length>0)return {type:"space",raw:t[0]}}code(e){if(!this.options.pedantic&&this.lexer?.state.lastToken?.type==="def")return;let t=this.rules.block.code.exec(e);if(t){let n=this.options.pedantic?t[0]:je(t[0]),r=n.replace(this.rules.other.codeRemoveIndent,"");return {type:"code",raw:n,codeBlockStyle:"indented",text:r}}}fences(e){let t=this.rules.block.fences.exec(e);if(t){let n=t[0],r=Sn(n,t[3]||"",this.rules,this.lexer.state.top&&!this.lexer.state.inBlockquote);t[3]!==void 0&&(r===""||r.endsWith(`
+function G(){return {async:false,breaks:false,extensions:null,gfm:true,hooks:null,pedantic:false,renderer:null,silent:false,tokenizer:null,walkTokens:null}}var S=G();function ue(l){S=l;}var q={exec:()=>null};function D(l){let e=[];return t=>{let n=Math.max(0,Math.min(3,t-1)),r=e[n];return r||(r=l(n),e[n]=r),r}}function g(l,e=""){let t=typeof l=="string"?l:l.source,n={replace:(r,s)=>{let o=typeof s=="string"?s:s.source;return o=o.replace(O.caret,"$1"),t=t.replace(r,o),n},getRegex:()=>new RegExp(t,e)};return n}var _e=((l="")=>{try{return !!new RegExp("(?<=1)(?<!1)"+l)}catch{return  false}})(),O={codeRemoveIndent:/^(?: {0,3}\t| {1,4})/gm,listInterruptsParagraph:/^ {0,3}(?:[*+-]|1[.)])[ \t]+[^ \t\n]/,outputLinkReplace:/\\([\[\]])/g,indentCodeCompensation:/^(\s+)(?:```)/,beginningSpace:/^\s+/,endingHash:/#$/,startingSpaceChar:/^ /,endingSpaceChar:/ $/,endingSpaceTabChar:/[ \t]$/,nonSpaceChar:/[^ ]/,newLineCharGlobal:/\n/g,tabCharGlobal:/\t/g,leadingSpaceTab:/^[ \t]+/,multipleSpaceGlobal:/\s+/g,blankLine:/^[ \t]*$/,doubleBlankLine:/\n[ \t]*\n[ \t]*$/,blockquoteStart:/^ {0,3}>/,blockquoteSetextReplace:/\n {0,3}((?:=+|-+)[ \t]*)(?=\n|$)/g,blockquoteSetextReplace2:/^ {0,3}>[ \t]?/gm,blockquoteMarkerWhitespace:/^( {0,3}>)(\t[ \t]*)/gm,nestedBlockMarker:/^ {0,3}(?:(?:[*+-]|\d{1,9}[.)])(?: |$)|> ?)/,listReplaceNesting:/^ {1,4}(?=( {4})*[^ ])/g,listIsTask:/^\[[ xX]\][ \t]+\S/,listReplaceTask:/^\[[ xX]\][ \t]+/,listTaskCheckbox:/\[[ xX]\]/,anyLine:/\n.*\n/,hrefBrackets:/^<(.*)>$/,tableDelimiter:/[:|]/,tableAlignChars:/^\||\| *$/g,tableRowBlankLine:/\n[ \t]*$/,tableAlignRight:/^ *-+: *$/,tableAlignCenter:/^ *:-+: *$/,tableAlignLeft:/^ *:-+ *$/,startATag:/^<a /i,endATag:/^<\/a>/i,startPreScriptTag:/^<(pre|code|kbd|script)(\s|>)/i,endPreScriptTag:/^<\/(pre|code|kbd|script)(\s|>)/i,startAngleBracket:/^</,endAngleBracket:/>$/,pedanticHrefTitle:/^([^'"]*[^\s])\s+(['"])(.*)\2/,unicodeAlphaNumeric:/[\p{L}\p{N}]/u,numericCharacterReference:/&#(?:(\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));/,numericCharacterReferenceOrAmpersand:/&#(?:(\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g,escapeTest:/[&<>"']/,escapeReplace:/[&<>"']/g,escapeTestNoEncode:/[<>"']|&(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/,escapeReplaceNoEncode:/[<>"']|&(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g,caret:/(^|[^\[])\^/g,percentDecode:/%25/g,findPipe:/\|/g,splitPipe:/ \|/,slashPipe:/\\\|/g,carriageReturn:/\r\n|\r/g,spaceLine:/^ +$/gm,notSpaceStart:/^\S*/,endingNewline:/\n$/,listItemRegex:l=>new RegExp(`^( {0,3}${l})((?:[	 ][^\\n]*)?(?:\\n|$))`),nextBulletRegex:D(l=>new RegExp(`^ {0,${l}}(?:[*+-]|\\d{1,9}[.)])((?:[ 	][^\\n]*)?(?:\\n|$))`)),hrRegex:D(l=>new RegExp(`^ {0,${l}}((?:-[ 	]*){3,}|(?:_[ 	]*){3,}|(?:\\*[ 	]*){3,})(?:\\n+|$)`)),fencesBeginRegex:D(l=>new RegExp(`^ {0,${l}}(?:\`\`\`|~~~)`)),headingBeginRegex:D(l=>new RegExp(`^ {0,${l}}#{1,6}(?:\\s|$)`)),pedanticHeadingBeginRegex:D(l=>new RegExp(`^ {0,${l}}#`)),htmlBeginRegex:D(l=>new RegExp(`^ {0,${l}}(?:</?(?:${he})(?:[ \\t]+|$|/?>)|<(?:(?:script|pre|style|textarea)(?:[\\s>]|$)|!--)|<\\?|<![A-Za-z]|<!\\[CDATA\\[)`,"i")),blockquoteBeginRegex:D(l=>new RegExp(`^ {0,${l}}>`)),nestedContainerMarkers:/^(?: {0,3}(?:(?:[*+-]|\d{1,9}[.)])[ \t]+|>[ \t]?))+/},Ge=/^(?:[ \t]*(?:\n|$))+/,Ne=/^((?: {4}| {0,3}\t)[^\n]+(?:\n(?:[ \t]*(?:\n|$))*)?)+/,Fe=/^ {0,3}(`{3,}(?=[^`\n]*(?:\n|$))|~{3,})([^\n]*)(?:\n|$)(?:|([\s\S]*?)(?:\n|$))(?: {0,3}(?:(?=`)\1`*|(?=~)\1~*) *(?=\n|$)|$)/,V$1=/^ {0,3}((?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/,Qe=/^ {0,3}(#{1,6})(?=\s|$)(.*)(?:\n+|$)/,ce=/ {0,3}(?:[*+-]|\d{1,9}[.)])/,he="address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|meta|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul",J=g(" {0,3}(?:</?(?:tag)(?:[ \\t]+|\\n|/?>)|<(?:(?:script|pre|style|textarea)(?:[\\s>]|$)|!--)|<\\?|<![A-Za-z]|<!\\[CDATA\\[)").replace("tag",he).getRegex(),$e=/^(?!bull |blockCode|fences|blockquote|heading|html|table)((?:.|\n(?!\s*?\n|bull |fences|blockquote|heading|hr|html|table))+?)\n {0,3}(=+|-+)[ \t]*(?:\n+|$)/,Le=g($e).replace(/bull/g,ce).replace(/blockCode/g,/(?: {4}| {0,3}\t)/).replace(/fences/g,/ {0,3}(?:`{3,}|~{3,})/).replace(/blockquote/g,/ {0,3}>/).replace(/heading/g,/ {0,3}#{1,6}(?:\s|$)/).replace(/hr/g,/ {0,3}(?:(?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/).replace(/\|table/g,"").replace(/html/g,J).getRegex(),We=g($e).replace(/bull/g,ce).replace(/blockCode/g,/(?: {4}| {0,3}\t)/).replace(/fences/g,/ {0,3}(?:`{3,}|~{3,})/).replace(/blockquote/g,/ {0,3}>/).replace(/heading/g,/ {0,3}#{1,6}(?:\s|$)/).replace(/hr/g,/ {0,3}(?:(?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/).replace(/table/g,/ {0,3}\|?(?:[:\- ]*\|)+[\:\- ]*\n/).replace(/html/g,J).getRegex(),de=/^([^\n]+(?:\n(?!hr|heading|lheading|blockquote|fences|list|html|table|[ \t]+\n)[^\n]+)*)/,Ue=/^[^\n]+/,ge=/(?!\s*\])(?:\\[\s\S]|[^\[\]\\\n]|\n(?![ \t]*\n))+/,Ke=g(/^ {0,3}\[(label)\]: *(?:\n[ \t]*)?([^<\s][^\s]*|<(?:\\.|[^\n<>\\])*>)(?:(?: +(?:\n[ \t]*)?| *\n[ \t]*)(title))? *(?:\n+|$)/).replace("label",ge).replace("title",/(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\\n]|\n(?!\n))*'|\((?:\\[\s\S]|[^()\\])*\))/).getRegex(),Xe=g(/^(bull)([ \t][^\n]*?)?(?:\n|$)/).replace(/bull/g,ce).getRegex(),ke=/<!--(?:-?>|[\s\S]*?(?:-->|$))/,Ve=g("^ {0,3}(?:<(script|pre|style|textarea)[\\s>][\\s\\S]*?(?:</\\1>[^\\n]*\\n*|$)|comment[^\\n]*(\\n+|$)|<\\?[\\s\\S]*?(?:\\?>[^\\n]*\\n*|$)|<![A-Z][\\s\\S]*?(?:>[^\\n]*\\n*|$)|<!\\[CDATA\\[[\\s\\S]*?(?:\\]\\]>[^\\n]*\\n*|$)|</?(tag)(?:[ \\t]+|\\n|/?>|$)[\\s\\S]*?(?:(?:\\n[ 	]*)+\\n|$)|<(?!(?:script|pre|style|textarea)(?![a-z0-9-]))([a-z][a-z0-9-]*)(?:attribute)*?[ \\t]*/?>(?=[ \\t]*(?:\\n|$))[\\s\\S]*?(?:(?:\\n[ 	]*)+\\n|$)|</[a-z][a-z0-9-]*\\s*>(?=[ \\t]*(?:\\n|$))[\\s\\S]*?(?:(?:\\n[ 	]*)+\\n|$))","i").replace("comment",ke).replace("tag",he).replace("attribute",/[ \t]+[a-zA-Z:_][\w.:-]*(?:[ \t]*=[ \t]*"[^"\n]*"|[ \t]*=[ \t]*'[^'\n]*'|[ \t]*=[ \t]*[^\s"'=<>`]+)?/).getRegex(),Ce=l=>g(de).replace("hr",V$1).replace("heading"," {0,3}#{1,6}(?:\\s|$)").replace("|lheading","").replace("|table","").replace("blockquote"," {0,3}>").replace("fences"," {0,3}(?:`{3,}(?=[^`\\n]*(?:\\n|$))|~~~)[^\\n]*(?:\\n|$)").replace("list",l).replace("html",J).getRegex(),Je=Ce(/ {0,3}(?:[*+-]|1[.)])[ \t]+[^ \t\n]/),Ye=Ce(/ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|\n|$)/),et$1=g(/^( {0,3}> ?(?:(?![ \t]*(?:\n|$))(paragraph)|[^\n]*)(?:\n|$))+/).replace("paragraph",Ye).getRegex(),fe={blockquote:et$1,code:Ne,def:Ke,fences:Fe,heading:Qe,hr:V$1,html:Ve,lheading:Le,list:Xe,newline:Ge,paragraph:Je,table:q,text:Ue},Pe=g("^ *([^\\n ].*)\\n {0,3}((?:\\| *)?:?-+:? *(?:\\| *:?-+:? *)*(?:\\| *)?)(?:\\n((?:(?! *\\n|hr|heading|blockquote|code|fences|list|html).*(?:\\n|$))*)\\n*|$)").replace("hr",V$1).replace("heading"," {0,3}#{1,6}(?:\\s|$)").replace("blockquote"," {0,3}>").replace("code","(?: {4}| {0,3}	)[^\\n]").replace("fences"," {0,3}(?:`{3,}(?=[^`\\n]*(?:\\n|$))|~~~)[^\\n]*(?:\\n|$)").replace("list"," {0,3}(?:[*+-]|1[.)])[ \\t]").replace("html",J).getRegex(),tt={...fe,lheading:We,table:Pe,paragraph:g(de).replace("hr",V$1).replace("heading"," {0,3}#{1,6}(?:\\s|$)").replace("|lheading","").replace("table",Pe).replace("blockquote"," {0,3}>").replace("fences"," {0,3}(?:`{3,}(?=[^`\\n]*(?:\\n|$))|~~~)[^\\n]*(?:\\n|$)").replace("list"," {0,3}(?:[*+-]|1[.)])[ \\t]+[^ \\t\\n]").replace("html",J).getRegex()},nt={...fe,html:g(`^ *(?:comment(?: *\\n|\\s*$)|<(tag)[\\s\\S]+?</\\1>(?: *\\n{2,}|\\s*$)|<tag(?:"[^"]*"|'[^']*'|\\s[^'"/>\\s]*)*?/?>(?: *\\n{2,}|\\s*$))`).replace("comment",ke).replace(/tag/g,"(?!(?:a|em|strong|small|s|cite|q|dfn|abbr|data|time|code|var|samp|kbd|sub|sup|i|b|u|mark|ruby|rt|rp|bdi|bdo|span|br|wbr|ins|del|img)\\b)\\w+(?!:|[^\\w\\s@]*@)\\b").getRegex(),def:/^ *\[([^\]]+)\]: *<?([^\s>]+)>?(?: +(["(][^\n]+[")]))? *(?:\n+|$)/,heading:/^(#{1,6})(.*)(?:\n+|$)/,fences:q,lheading:/^(.+?)\n {0,3}(=+|-+) *(?:\n+|$)/,paragraph:g(de).replace("hr",V$1).replace("heading",` *#{1,6} *[^
+]`).replace("|table","").replace("blockquote"," {0,3}>").replace("|fences","").replace("|list","").replace("|html","").replace("|tag","").replace("lheading",Le).getRegex()},rt=/^\\([!"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])/,st=/^(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/,Ie=/^( {2,}|\\)\n(?!\s*$)[ \t]*/,it=/^(`+|[^`])(?:(?= {2,}\n)|[\s\S]*?(?:(?=[\\<!\[`*_]|\b_|$)|[^ ](?= {2,}\n)))/,L$1=/[\p{P}\p{S}]/u,N=/[\s\p{P}\p{S}]/u,Y=/[^\s\p{P}\p{S}]/u,ot$1=g(/^((?![*_])punctSpace)/,"u").replace(/punctSpace/g,N).getRegex(),at=/[\p{Pi}\p{Ps}"']/u,Ae=/(?!~)[\p{P}\p{S}]/u,lt=/(?!~)[\s\p{P}\p{S}]/u,ut=/(?:[^\s\p{P}\p{S}]|~)/u,pt=g(/link|precode-code|html/,"g").replace("link",/\[(?:[^\[\]`]|(?<a>`+)[^`]+\k<a>(?!`))*?\]\((?:\\[\s\S]|[^\\\(\)]|\((?:\\[\s\S]|[^\\\(\)])*\))*\)/).replace("precode-",_e?"(?<!`)()":"(^^|[^`])").replace("code",/(?<b>`+)[^`]+\k<b>(?!`)/).replace("html",/<(?! )[^<>]*?>/).getRegex(),Ee=/^(?:\*+(?:((?!\*)punct)|([^\s*]))?)|^_+(?:((?!_)punct)|([^\s_]))?/,ct=g(Ee,"u").replace(/punct/g,L$1).getRegex(),ht=g(Ee,"u").replace(/punct/g,Ae).getRegex(),dt=/^(?:\*+(?:((?!\*)(?!openQuote)punct)|([^\s*]))?)|^_+(?:((?!_)(?!openQuote)punct)|([^\s_]))?/,gt=g(dt,"u").replace(/openQuote/g,at).replace(/punct/g,L$1).getRegex(),ze="^[^_*]*?__[^_*]*?\\*[^_*]*?(?=__)|[^*]+(?=[^*])|(?!\\*)punct(\\*+)(?=[\\s]|$)|notPunctSpace(\\*+)(?!\\*)(?=punctSpace|$)|(?!\\*)punctSpace(\\*+)(?=notPunctSpace)|[\\s](\\*+)(?!\\*)(?=punct)|(?!\\*)punct(\\*+)(?!\\*)(?=punct)|notPunctSpace(\\*+)(?=notPunctSpace)",kt=g(ze,"gu").replace(/notPunctSpace/g,Y).replace(/punctSpace/g,N).replace(/punct/g,L$1).getRegex(),ft=g(ze,"gu").replace(/notPunctSpace/g,ut).replace(/punctSpace/g,lt).replace(/punct/g,Ae).getRegex(),mt="^[^_*]*?__[^_*]*?\\*[^_*]*?(?=__)|[^*]+(?=[^*])|(?!\\*)punct(\\*+)(?=[\\s]|$)|notPunctSpace(\\*+)(?!\\*)(?=punctSpace|$)|(?!\\*)[\\s](\\*+)(?=notPunctSpace)|[\\s](\\*+)(?!\\*)(?=punct)|(?!\\*)punct(\\*+)(?!\\*)(?=punct)|(?:(?!\\*)punct|notPunctSpace)(\\*+)(?!\\*)(?=notPunctSpace)",xt=g(mt,"gu").replace(/notPunctSpace/g,Y).replace(/punctSpace/g,N).replace(/punct/g,L$1).getRegex(),bt=g("^[^_*]*?\\*\\*[^_*]*?_[^_*]*?(?=\\*\\*)|[^_]+(?=[^_])|(?!_)punct(_+)(?=[\\s]|$)|notPunctSpace(_+)(?!_)(?=punctSpace|$)|(?!_)punctSpace(_+)(?=notPunctSpace)|[\\s](_+)(?!_)(?=punct)|(?!_)punct(_+)(?!_)(?=punct)","gu").replace(/notPunctSpace/g,Y).replace(/punctSpace/g,N).replace(/punct/g,L$1).getRegex(),Rt="^[^_*]*?\\*\\*[^_*]*?_[^_*]*?(?=\\*\\*)|[^_]+(?=[^_])|(?!_)punct(_+)(?=[\\s]|$)|notPunctSpace(_+)(?!_)(?=punctSpace|$)|(?!_)[\\s](_+)(?=notPunctSpace)|[\\s](_+)(?!_)(?=punct)|(?!_)punct(_+)(?!_)(?=punct)|(?:(?!_)punct|notPunctSpace)(_+)(?!_)(?=notPunctSpace)",Tt=g(Rt,"gu").replace(/notPunctSpace/g,Y).replace(/punctSpace/g,N).replace(/punct/g,L$1).getRegex(),Ot=g(/^~~?(?:((?!~)punct)|[^\s~])/,"u").replace(/punct/g,L$1).getRegex(),wt="^[^~]+(?=[^~])|(?!~)punct(~~?)(?=[\\s]|$)|notPunctSpace(~~?)(?!~)(?=punctSpace|$)|(?!~)punctSpace(~~?)(?=notPunctSpace)|[\\s](~~?)(?!~)(?=punct)|(?!~)punct(~~?)(?!~)(?=punct)|notPunctSpace(~~?)(?=notPunctSpace)",Pt=g(wt,"gu").replace(/notPunctSpace/g,Y).replace(/punctSpace/g,N).replace(/punct/g,L$1).getRegex(),yt=g(/\\(punct)/,"gu").replace(/punct/g,L$1).getRegex(),St=g(/(`+)(?:[^`]|[^`][\s\S]*?[^`])\1(?!`)|`+|\\(punct)/,"gu").replace(/punct/g,L$1).getRegex(),_t=g(/^<(scheme:[^\s\x00-\x1f<>]*|email)>/).replace("scheme",/[a-zA-Z][a-zA-Z0-9+.-]{1,31}/).replace("email",/[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+(@)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+(?![-_])/).getRegex(),$t=g(ke).replace("(?:-->|$)","-->").getRegex(),Lt=g("^comment|^</[a-zA-Z][a-zA-Z0-9-]*\\s*>|^<[a-zA-Z][a-zA-Z0-9-]*(?:attribute)*?\\s*/?>|^<\\?[\\s\\S]*?\\?>|^<![a-zA-Z]+\\s[\\s\\S]*?>|^<!\\[CDATA\\[[\\s\\S]*?\\]\\]>").replace("comment",$t).replace("attribute",/\s+[a-zA-Z:_][\w.:-]*(?:\s*=\s*"[^"]*"|\s*=\s*'[^']*'|\s*=\s*[^\s"'=<>`]+)?/).getRegex(),Me=/\[(?:\\[\s\S]|[^\[\]\\])*\]/,ie=g(/(?:\[(?:brackets|\\[\s\S]|[^\[\]\\])*\]|\\[\s\S]|`+(?!`)[^`]*?`+(?!`)|``+(?=\])|[^\[\]\\`])*?/).replace("brackets",Me).getRegex(),Ct=g(/^!?\[(label)\]\([ \t\n]*(href)(?:(?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)(title))?[ \t\n]*\)/).replace("label",ie).replace("href",/<(?:\\.|[^\n<>\\])*>|(?!<)[^ \t\n\x00-\x1f]+|(?=\))/).replace("title",/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^)\\])*\)/).getRegex(),It=g(/^!?\[(label)\]\[(ref)\]/).replace("label",ie).replace("ref",ge).getRegex(),At=g(/^!?\[(ref)\](?:\[\])?/).replace("ref",ge).getRegex(),ye=/(?!\s*\])(?:\\[\s\S]|[^\[\]\\]){1,999}/,Et=g(/(?:[^\[\]\\`]*(?:\[(?:brackets|\\[\s\S]|[^\[\]\\])*\]|\\[\s\S]|`+(?!`)[^`]*?`+(?!`)|``+(?=\]))){0,999}?[^\[\]\\`]*?/).replace("brackets",Me).getRegex(),zt=g("reflink|nolink(?!\\()","g").replace("reflink",g(/^!?\[(label)\]\[(ref)\]/).replace("label",Et).replace("ref",ye).getRegex()).replace("nolink",g(/^!?\[(ref)\](?:\[\])?/).replace("ref",ye).getRegex()).getRegex(),Se=/[hH][tT][tT][pP][sS]?|[fF][tT][pP]/,Mt=/[A-Za-z0-9._+-]+@[a-zA-Z0-9-_]+(?:\.[a-zA-Z0-9-_]*[a-zA-Z0-9])+(?![\w-])/,Bt=g(/(?:mailto:email|xmpp:email(?:\/[A-Za-z0-9@.]+)?)/).replace(/email/g,Mt).getRegex(),me={_backpedal:q,anyPunctuation:yt,anyPunctuationOutsideCode:St,autolink:_t,blockSkip:pt,br:Ie,code:st,del:q,delLDelim:q,delRDelim:q,emStrongLDelim:ct,emStrongRDelimAst:kt,emStrongRDelimUnd:bt,escape:rt,link:Ct,nolink:At,punctuation:ot$1,reflink:It,reflinkSearch:zt,tag:Lt,text:it,url:q},Dt={...me,emStrongLDelim:gt,emStrongRDelimAst:xt,emStrongRDelimUnd:Tt,link:g(/^!?\[(label)\]\((.*?)\)/).replace("label",ie).getRegex(),reflink:g(/^!?\[(label)\]\s*\[([^\]]*)\]/).replace("label",ie).getRegex()},pe={...me,emStrongRDelimAst:ft,emStrongLDelim:ht,delLDelim:Ot,delRDelim:Pt,url:g(/^emailProtocol|^((?:protocol):\/\/|www\.)(?:[a-zA-Z0-9\-]+\.?)+[^\s<]*|^email/).replace("emailProtocol",Bt).replace("protocol",Se).replace("email",/[A-Za-z0-9._+-]+(@)[a-zA-Z0-9-_]+(?:\.[a-zA-Z0-9-_]*[a-zA-Z0-9])+(?![\w-])/).getRegex(),_backpedal:/(?:[^?!.,:;*_'"~()&]+|\([^)]*\)|&(?![a-zA-Z0-9]+;$)|[?!.,:;*_'"~)]+(?!$))+/,del:/^(~~?)(?=[^\s~])((?:\\[\s\S]|[^\\])*?(?:\\[\s\S]|[^\s~\\]))\1(?=[^~]|$)/,text:g(/^(?:[^a-zA-Z0-9](?=emailProtocol)|(`+|~+|[^`~])(?:(?=[`~])|(?= {2,}\n)|(?=[a-zA-Z0-9.!#$%&'*+\/=?_`{\|}~-]+@)|[\s\S]*?(?:(?=[\\<!\[`*~_]|\b_|protocol:\/\/|wwwStart|$)|[^ ](?= {2,}\n)|[^a-zA-Z0-9](?=emailProtocol)|[^a-zA-Z0-9.!#$%&'*+\/=?_`{\|}~-](?=[a-zA-Z0-9.!#$%&'*+\/=?_`{\|}~-]+@))))/).replace("protocol",Se).replace(/emailProtocol/g,/(?:mailto|xmpp):/).replace("wwwStart",_e?"(?<![^\\s*_~(])www\\.":"www\\.").getRegex()},qt={...pe,br:g(Ie).replace("{2,}","*").getRegex(),text:g(pe.text).replace("\\b_","\\b_| {2,}\\n").replace(/\{2,\}/g,"*").getRegex()},ee={normal:fe,gfm:tt,pedantic:nt},F={normal:me,gfm:pe,breaks:qt,pedantic:Dt};var vt={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"},Be=l=>vt[l];function y(l,e){if(e){if(O.escapeTest.test(l))return l.replace(O.escapeReplace,Be)}else if(O.escapeTestNoEncode.test(l))return l.replace(O.escapeReplaceNoEncode,Be);return l}function De(l){return O.numericCharacterReference.test(l)?l.replace(O.numericCharacterReferenceOrAmpersand,(e,t,n)=>{if(t===void 0&&n===void 0)return "&amp;";let r=t===void 0?Number.parseInt(n,16):Number.parseInt(t,10);return r===0||r>1114111||r>=55296&&r<=57343?"\uFFFD":r===38?"&amp;":String.fromCodePoint(r)}):l}function xe(l){try{l=encodeURI(l).replace(O.percentDecode,"%");}catch{return null}return l}function be(l,e){let t=l.replace(O.findPipe,(s,o,i)=>{let a=false,c=o;for(;--c>=0&&i[c]==="\\";)a=!a;return a?"|":" |"}),n=t.split(O.splitPipe),r=0;if(n[0].trim()||n.shift(),n.length>0&&!n.at(-1)?.trim()&&n.pop(),e)if(n.length>e)n.splice(e);else for(;n.length<e;)n.push("");for(;r<n.length;r++)n[r]=n[r].trim().replace(O.slashPipe,"|");return n}function C(l,e,t){let n=l.length;if(n===0)return "";let r=0;for(;r<n;){let s=l.charAt(n-r-1);if(s===e&&true)r++;else break}return l.slice(0,n-r)}function Re(l){let e=l.split(`
+`),t=e.length-1;for(;t>=0&&O.blankLine.test(e[t]);)t--;return e.length-t<=2?l:e.slice(0,t+1).join(`
+`)}function W(l){return l.trim().replace(O.multipleSpaceGlobal," ").toLowerCase().toUpperCase().toLowerCase()}function Te(l,e){if(l.indexOf(e[0])===-1&&l.indexOf(e[1])===-1)return  -1;let t=0;for(let n=0;n<l.length;n++)if(l[n]==="\\")n++;else if(l[n]===e[0])t++;else if(l[n]===e[1]&&(t--,t<0))return n;return t>0?-2:-1}var Q=new WeakMap;function Oe(l){let e={"*":-1,_:-1},t=-1,n=l.length;for(let r=0;r<n;r++){let s=l[r];if(s!=="*"&&s!=="_"&&s!=="~")continue;let o=r===0?`
+`:l[r-1],i=r+1;for(;i<n&&l[i]===s;)i++;o!==" "&&o!=="	"&&o!==`
+`&&o!=="\r"&&o!=="\f"&&(s==="~"?t=r:e[s]=r),r=i-1;}return {maskedSrc:l,lastPossibleEmStrongCloserIndex:e,lastPossibleDelCloserIndex:t}}function qe(l,e){let t=Oe(e),n=Q.get(l);n?n.push(t):Q.set(l,[t]);}function ve(l){let e=Q.get(l);e&&(e.pop(),e.length===0&&Q.delete(l));}function oe(l,e,t){let n=Q.get(l)?.at(-1);return n&&n.maskedSrc===e?n.lastPossibleEmStrongCloserIndex[t]:Oe(e).lastPossibleEmStrongCloserIndex[t]}function ae(l,e){let t=Q.get(l)?.at(-1);return t&&t.maskedSrc===e?t.lastPossibleDelCloserIndex:Oe(e).lastPossibleDelCloserIndex}function te$1(l,e=0){let t=e,n="";for(let r of l)if(r==="	"){let s=4-t%4;n+=" ".repeat(s),t+=s;}else n+=r,t++;return n}function Ht(l,e){let t="";for(let n=0;n<l.length;n++){if(l[n]==="`"){let r=e.inline.code.exec(l.slice(n));if(r){t+=r[0],n+=r[0].length-1;continue}}if(l[n]==="\\"&&(l[n+1]==="["||l[n+1]==="]")){t+=l[n+1],n++;continue}t+=l[n];}return t}function He(l,e,t,n,r){let s=e.href,o=e.title||null,i=Ht(l[1],r),a=l[0].charAt(0)==="!",c=n.state.inLink,u=n.state.linkEmitted,d=n.state.inRawBlock;n.state.inLink=true,n.state.linkEmitted=false;let h=n.inlineTokens(i),p=n.state.linkEmitted;if(n.state.linkEmitted=u,n.state.inLink=c,!a){if(p){n.state.inRawBlock=d;return}n.state.linkEmitted=true;}return {type:a?"image":"link",raw:t,href:s,title:o,text:i,tokens:h}}function Zt(l,e,t){let n=l.match(t.other.indentCodeCompensation);if(n===null)return e;let r=n[1];return e.split(`
+`).map(s=>{let o=s.match(t.other.beginningSpace);if(o===null)return s;let[i]=o;return s.slice(Math.min(i.length,r.length))}).join(`
+`)}function Ze(l,e,t,n){if(!e.includes("<"))return  false;for(let r=0;r<e.length;r++){if(e[r]==="\\"){r++;continue}if(e[r]==="`"){let i=n.inline.code.exec(e.slice(r));if(i){r+=i[0].length-1;continue}}if(e[r]!=="<")continue;let s=l.slice(t+r),o=n.inline.tag.exec(s)||n.inline.autolink.exec(s);if(o){if(o[0].length>e.length-r)return  true;r+=o[0].length-1;}}return  false}var _$1=class _{options;rules;lexer;constructor(e){this.options=e||S;}space(e){let t=this.rules.block.newline.exec(e);if(t&&t[0].length>0)return {type:"space",raw:t[0]}}code(e){let t=this.rules.block.code.exec(e);if(t){let n=this.options.pedantic?t[0]:Re(t[0]),r=n.replace(this.rules.other.codeRemoveIndent,"");return {type:"code",raw:n,codeBlockStyle:"indented",text:r}}}fences(e){let t=this.rules.block.fences.exec(e);if(t){let n=t[0],r=Zt(n,t[3]||"",this.rules);return t[3]!==void 0&&(r===""||r.endsWith(`
 `))&&(r+=`
-`);let s=t[2];if(s){let i=0,o=s.length;for(;i<o&&(s[i]===" "||s[i]==="	");)i++;for(;o>i&&(s[o-1]===" "||s[o-1]==="	");)o--;s=s.slice(i,o).replace(this.rules.inline.anyPunctuation,"$1");}return {type:"code",raw:n,lang:s,text:r}}}heading(e){let t=this.rules.block.heading.exec(e);if(t){let n=t[2].trim();if(this.rules.other.endingHash.test(n)){let r=H(n,"#");(this.options.pedantic||!r||this.rules.other.endingSpaceTabChar.test(r))&&(n=r.trim());}return {type:"heading",raw:H(t[0],`
-`),depth:t[1].length,text:n,tokens:this.lexer.inline(n)}}}hr(e){let t=this.rules.block.hr.exec(e);if(t)return {type:"hr",raw:H(t[0],`
-`)}}blockquote(e){let t=this.rules.block.blockquote.exec(e);if(t){let n=H(t[0],`
+`),{type:"code",raw:n,lang:t[2]?t[2].trim().replace(this.rules.inline.anyPunctuation,"$1"):t[2],text:r}}}heading(e){let t=this.rules.block.heading.exec(e);if(t){let n=t[2].trim();if(this.rules.other.endingHash.test(n)){let r=C(n,"#");(this.options.pedantic||!r||this.rules.other.endingSpaceTabChar.test(r))&&(n=r.trim());}return {type:"heading",raw:C(t[0],`
+`),depth:t[1].length,text:n,tokens:this.lexer.inline(n)}}}hr(e){let t=this.rules.block.hr.exec(e);if(t)return {type:"hr",raw:C(t[0],`
+`)}}blockquote(e){let t=this.rules.block.blockquote.exec(e);if(t){let n=C(t[0],`
 `).split(`
-`),r="",s="",i=[];for(;n.length>0;){let o=false,l=[],c;for(c=0;c<n.length;c++)if(this.rules.other.blockquoteStart.test(n[c]))l.push(n[c]),o=true;else if(!o)l.push(n[c]);else break;n=n.slice(c);let p=l.join(`
-`),x=(this.lexer.state.top&&!this.lexer.state.inBlockquote&&p.includes("	")?mt(l):p).replace(this.rules.other.blockquoteMarkerWhitespace,(m,w,T)=>T.startsWith(" ")?w+" "+T.slice(1):w+Y(T,w.length)).replace(this.rules.other.blockquoteSetextReplace,`
+`),r="",s="",o=[];for(;n.length>0;){let i=false,a=[],c;for(c=0;c<n.length;c++)if(this.rules.other.blockquoteStart.test(n[c]))a.push(n[c]),i=true;else if(!i)a.push(n[c]);else break;n=n.slice(c);let u=a.join(`
+`),d=u.replace(this.rules.other.blockquoteMarkerWhitespace,(k,m,b)=>b.startsWith(" ")?m+" "+b.slice(1):m+te$1(b,m.length)).replace(this.rules.other.blockquoteSetextReplace,`
     $1`).replace(this.rules.other.blockquoteSetextReplace2,"");r=r?`${r}
-${p}`:p,s=s?`${s}
-${x}`:x;let b=this.lexer.state.top,f=this.lexer.state.inBlockquote,k=this.lexer.state.lastToken;if(this.lexer.state.top=true,this.lexer.state.inBlockquote=true,this.lexer.blockTokens(x,i,true),this.lexer.state.top=b,this.lexer.state.inBlockquote=f,n.length===0)break;let h=i.length-1;for(;!this.options.pedantic&&h>=0&&i[h].type==="space";)h--;let R=i[h],d=i.slice(h+1).map(m=>m.raw).join("");if(R?.type==="code"||R?.type==="heading"||R?.type==="hr"||R?.type==="html"||R?.type==="table")break;if(R?.type==="blockquote"){let m=R,w=n.join(`
-`),T=m.raw+d+`
-`+w.replace(this.rules.other.blockquoteSetextReplace2,"");this.lexer.state.inBlockquote=true,this.lexer.state.lastToken=i[h-1];let z=this.blockquote(T);this.lexer.state.inBlockquote=f,this.lexer.state.lastToken=k,i.splice(h,i.length-h,z);let M=T.slice(z.raw.length),A=M.startsWith(`
-`)?M.slice(1):M,$=A?A.split(`
-`).length:0,q=$?n.slice(0,-$):n;if(q.length>0&&(r=`${r}
-${q.join(`
-`)}`),s=s.substring(0,s.length-d.length-m.text.length)+z.text,n=n.slice(q.length),n.length>0&&this.rules.other.blockquoteStart.test(n[0]))continue;break}else if(R?.type==="list"){let m=R,w=$=>($.includes("	")?$.replace(this.rules.other.blockquoteMarkerWhitespace,(le,G,C)=>C.startsWith(" ")?G+" "+C.slice(1):G+Y(C,G.length)):$).replace(this.rules.other.blockquoteSetextReplace2,""),T=m.raw+d+`
-`+w(n.join(`
-`));this.lexer.state.inBlockquote=true,this.lexer.state.lastToken=i[h-1];let z=this.list(T);this.lexer.state.top=b,this.lexer.state.inBlockquote=f,this.lexer.state.lastToken=k,i.splice(h,i.length-h,z);let M=m.raw.length+d.length,A=z.raw.length>M?T.slice(M+1,z.raw.length).split(`
-`).length:0;if(A>0){let $=n.slice(0,A).join(`
+${u}`:u,s=s?`${s}
+${d}`:d;let h=this.lexer.state.top;if(this.lexer.state.top=true,this.lexer.blockTokens(d,o,true),this.lexer.state.top=h,n.length===0)break;let p=o.at(-1);if(p?.type==="code"||p?.type==="heading"||p?.type==="hr"||p?.type==="html"||p?.type==="table")break;if(p?.type==="blockquote"){let k=p,m=n.join(`
+`),b=k.raw+`
+`+m.replace(this.rules.other.blockquoteSetextReplace2,""),f=this.blockquote(b);o[o.length-1]=f;let R=b.substring(f.raw.length).replace(/^\n/,""),E=R?R.split(`
+`).length:0,T=E?n.slice(0,-E):n;if(T.length>0&&(r=`${r}
+${T.join(`
+`)}`),s=s.substring(0,s.length-k.text.length)+f.text,n=n.slice(T.length),n.length>0&&this.rules.other.blockquoteStart.test(n[0]))continue;break}else if(p?.type==="list"){let k=p,m=k.raw+`
+`+n.join(`
+`),b=this.list(m);o[o.length-1]=b;let f=b.raw.length>k.raw.length?m.slice(k.raw.length+1,b.raw.length).split(`
+`).length:0;if(f>0){let R=n.slice(0,f).join(`
 `);r=`${r}
-${$}`,s=`${s}
-${w($)}`;}if(n=n.slice(A),n.length>0&&!this.rules.other.blockquoteStart.test(n[0]))break;continue}}return {type:"blockquote",raw:r,tokens:i,text:s}}}list(e){let t=this.rules.block.list.exec(e);if(t){if(!this.options.pedantic&&this.lexer.state.lastToken?.type==="text"&&!this.rules.other.listInterruptsParagraph.test(e))return;let n=e,r=()=>n.length-e.length,s=t[1].trim(),i=s.length>1,o={type:"list",raw:"",ordered:i,start:i?+s.slice(0,-1):"",loose:false,items:[]};s=i?`\\d{1,9}\\${s.slice(-1)}`:`\\${s}`,this.options.pedantic&&(s=i?s:"[*+-]");let l=this.rules.other.listItemRegex(s),c=false;for(;e;){let b=false,f="";if(!(t=l.exec(e))||this.rules.block.hr.test(e))break;let k=r();e=e.substring(t[0].length);let h=t[2].split(`
-`,1)[0],R=t[1].length,d=this.options.pedantic?Y(h,R):h.replace(this.rules.other.leadingSpaceTab,M=>Y(M,R)),m=e.split(`
-`,1)[0],w=this.rules.other.blankLine.test(d),T=0;if(this.options.pedantic?(T=2,f=d.replace(this.rules.other.leadingSpaceTab,"")):w?T=R+1:(T=d.search(this.rules.other.nonSpaceChar),T=T>4?1:T,f=d.slice(T),d=f,T+=R),w&&this.rules.other.blankLine.test(m)){do e=e.substring(m.length+1),m=e.split(`
-`,1)[0];while(e&&this.rules.other.blankLine.test(m));b=true;}if(!b){let M=this.rules.other.nextBulletRegex(T),A=this.rules.other.hrRegex(T),$=this.rules.other.fencesBeginRegex(T),q=this.options.pedantic?this.rules.other.pedanticHeadingBeginRegex(T):this.rules.other.headingBeginRegex(T),le=this.rules.other.htmlBeginRegex(T),G=this.rules.other.blockquoteBeginRegex(T),C=false,D=this.options.pedantic?-2:-1,Q=0,U=0,K="",Te=0;for(;e;){let Fe=e.split(`
-`,1)[0],N;if(m=Fe,this.options.pedantic?(m=m.replace(this.rules.other.listReplaceNesting,"  "),N=m):N=m.replace(this.rules.other.leadingSpaceTab,Z=>Y(Z)),$.test(m)||q.test(m)||le.test(m)||G.test(m)||M.test(m)||A.test(m))break;if(N.search(this.rules.other.nonSpaceChar)>=T||this.rules.other.blankLine.test(m))f+=`
-`+N.slice(T),C=false;else {if(w)break;if(!this.options.pedantic&&!C&&K!=="?"){for(let y of f.slice(Te).split(`
-`))K=_n(K,y,this.rules);if(Te=f.length+1,K&&K!=="?")break}if(D>-2&&U<=f.length){for(let y of f.slice(U).split(`
-`)){let te=y.search(this.rules.other.nonSpaceChar);if(D>=0&&te>=0&&(te>=D+4||!this.rules.other.listTextInterrupt.test(y.slice(te))))continue;D=-1;let v=y.includes("	")?y:Rt(y,A,this.rules),ue=v.search(this.rules.other.nonSpaceChar);if(ue<0||ue>3)continue;let ye=v.slice(ue);if(!this.rules.other.listTextInterrupt.test(ye))D=y.length-ye.length,Q=v===y?D+4:0;else if("`~<".includes(ye[0])){D=-2;break}}U=f.length+1;}let Z=d;if(!this.options.pedantic&&!f.includes(`
-`)&&!d.includes("	")&&(Z=Rt(d,A,this.rules),this.rules.other.blankLine.test(Z)))break;let we=!C&&Z.replace(this.rules.other.tabCharGlobal,"    ").search(this.rules.other.nonSpaceChar)>=4;if(!C){if(we&&D<0||$.test(Z)||q.test(Z)||le.test(Z)||A.test(Z))break;if(!this.options.pedantic){let y=d.replace(this.rules.other.nestedContainerMarkers,"");if(this.rules.block.fences.test(y)||this.rules.block.heading.test(y)||this.rules.block.hr.test(y))break}}let Ge=!this.options.pedantic&&this.rules.other.listSetextUnderline.test(m)&&(we||C||!m.includes("	")&&this.rules.block.lheading.test(`${d}
-${m}`))?" ".repeat(we?Q:D>=0&&!Q?0:4)+m.trimStart():m,Pe=!this.options.pedantic&&!C&&N.startsWith("    ")?this.rules.block.list.exec(d):null;if(Pe?.[2]){let y=Pe[1].length,te=Pe[2].replace(this.rules.other.leadingSpaceTab,ue=>Y(ue,y)),v=te.search(this.rules.other.nonSpaceChar);v>0&&v<=4&&!this.rules.other.nestedBlockMarker.test(te.slice(v))&&N.search(this.rules.other.nonSpaceChar)>=y+v&&this.rules.other.listInterruptsParagraph.test(N.slice(y+v))&&(Ge=`    ${N}`);}f+=`
-`+Ge,U=f.length+1,Te=U,C=true;}w=this.rules.other.blankLine.test(m),e=e.substring(Fe.length+1),d=N.slice(T);}}let z=n.slice(k,r());o.loose||(c?o.loose=true:this.rules.other.doubleBlankLine.test(z)&&(c=true)),o.items.push({type:"list_item",raw:z,task:!!this.options.gfm&&this.rules.other.listIsTask.test(f),loose:false,text:f,tokens:[]});}let p=o.items.at(-1);if(p)p.raw=be(p.raw),p.text=be(p.text);else return;o.raw=be(n.slice(0,r()));let u=[],x=this.lexer.state.top;for(let b of o.items)if(this.lexer.state.top=false,u.push(this.lexer.inlineQueue.length),b.tokens=this.lexer.blockTokens(b.text,[]),!o.loose){let f=b.tokens.filter(h=>h.type==="space"),k=f.length>0&&f.some(h=>this.rules.other.anyLine.test(h.raw));o.loose=k;}this.lexer.state.top=x;for(let b=0;b<o.items.length;b++){let f=o.items[b],k=f.tokens[0];if(f.task&&(k?.type==="text"||k?.type==="paragraph")){f.text=f.text.replace(this.rules.other.listReplaceTask,""),k.raw=k.raw.replace(this.rules.other.listReplaceTask,""),k.text=k.text.replace(this.rules.other.listReplaceTask,"");let h=this.lexer.inlineQueue;for(let d=u[b];d<h.length;d++)if(h[d].tokens===k.tokens){h[d].src=h[d].src.replace(this.rules.other.listReplaceTask,"");break}let R=this.rules.other.listTaskCheckbox.exec(f.raw);if(R){let d={type:"checkbox",raw:R[0]+" ",checked:R[0]!=="[ ]"};f.checked=d.checked,o.loose?k.tokens?(k.raw=d.raw+k.raw,k.text=d.raw+k.text,k.tokens.unshift(d)):f.tokens.unshift({type:"paragraph",raw:d.raw,text:d.raw,tokens:[d]}):f.tokens.unshift(d);}}else f.task&&(f.task=false);}if(o.loose)for(let b of o.items){b.loose=true;for(let f of b.tokens)f.type==="text"&&(f.type="paragraph");}return o}}html(e){let t=this.rules.block.html.exec(e);if(t){let n=this.lexer.state.lastToken?.type;if(!this.options.pedantic&&(n==="paragraph"||n==="text")&&!this.rules.other.htmlBeginRegex(4).test(e))return;let r=je(t[0]);return {type:"html",block:true,raw:r,pre:t[1]==="pre"||t[1]==="script"||t[1]==="style",text:r}}}def(e){let t=this.rules.block.def.exec(e);if(t){if(!this.rules.other.startAngleBracket.test(t[2])&&Ne(t[2],"()")!==-1)return;let n=ae(t[1],this.options.pedantic),r=t[2]?t[2].replace(this.rules.other.hrefBrackets,"$1").replace(this.rules.inline.anyPunctuation,"$1"):"",s=t[3]?t[3].substring(1,t[3].length-1).replace(this.rules.inline.anyPunctuation,"$1"):t[3];return {type:"def",tag:n,raw:H(t[0],`
-`),href:r,title:s}}}table(e){let t,n;if(this.options.gfm&&!this.options.pedantic){let o=this.rules.other.tableHeader.exec(e);if(!o||!this.rules.other.tableDelimiter.test(o[2])||(t=me(o[1]),n=o[2].replace(this.rules.other.tableAlignChars,"").split("|"),t.length!==n.length))return}let r=this.rules.block.table.exec(e);if(!r||!this.rules.other.tableDelimiter.test(r[2]))return;t??=me(r[1]),n??=r[2].replace(this.rules.other.tableAlignChars,"").split("|");let s=this.rules.other.tableContent.test(r[3]??"")?r[3].replace(this.rules.other.tableRowBlankLine,"").split(`
-`):[],i={type:"table",raw:H(r[0],`
-`),header:[],align:[],rows:[]};if(t.length===n.length){for(let o of n)this.rules.other.tableAlignRight.test(o)?i.align.push("right"):this.rules.other.tableAlignCenter.test(o)?i.align.push("center"):this.rules.other.tableAlignLeft.test(o)?i.align.push("left"):i.align.push(null);for(let o=0;o<t.length;o++)i.header.push({text:t[o],tokens:this.lexer.inline(t[o]),header:true,align:i.align[o]});for(let o of s)i.rows.push(me(o,i.header.length).map((l,c)=>({text:l,tokens:this.lexer.inline(l),header:false,align:i.align[c]})));return i}}lheading(e){let n=(!this.options.pedantic&&this.lexer?.state.lastToken?.type==="def"?this.rules.block.lheadingAfterDef:this.rules.block.lheading).exec(e);if(n){let r=n[1].trim();return !this.options.pedantic&&r.includes(`
-`)&&(r=r.replace(this.rules.other.setextContinuationIndent,`
-`)),{type:"heading",raw:H(n[0],`
-`),depth:n[2].charAt(0)==="="?1:2,text:r,tokens:this.lexer.inline(r)}}}paragraph(e){let t=this.rules.block.paragraph.exec(e);if(t){let n=t[1].charAt(t[1].length-1)===`
-`?t[1].slice(0,-1):t[1],r=n.indexOf(`
-`)===-1&&n.charCodeAt(0)>32?n:n.replace(this.rules.other.leadingSpaceTabGlobal,"");return {type:"paragraph",raw:t[0],text:r,tokens:this.lexer.inline(r)}}}text(e){let t=this.rules.block.text.exec(e);if(t){let n=t[0],r=t[0],s=this.rules.other.textIndentedContinuation.exec(e.slice(n.length));return s&&(n+=s[0],r+=s[0].replace(this.rules.other.codeRemoveIndent,"")),{type:"text",raw:n,text:r,tokens:this.lexer.inline(r)}}}escape(e){if(e.charCodeAt(0)!==92)return;let t=this.rules.inline.escape.exec(e);if(t)return {type:"escape",raw:t[0],text:t[1]}}tag(e){if(e.charCodeAt(0)!==60)return;let t=this.rules.inline.tag.exec(e);if(t)return !this.lexer.state.inLink&&this.rules.other.startATag.test(t[0])?this.lexer.state.inLink=true:this.lexer.state.inLink&&this.rules.other.endATag.test(t[0])&&(this.lexer.state.inLink=false),!this.lexer.state.inRawBlock&&this.rules.other.startPreScriptTag.test(t[0])?this.lexer.state.inRawBlock=true:this.lexer.state.inRawBlock&&this.rules.other.endPreScriptTag.test(t[0])&&(this.lexer.state.inRawBlock=false),{type:"html",raw:t[0],inLink:this.lexer.state.inLink,inRawBlock:this.lexer.state.inRawBlock,block:false,text:t[0]}}link(e){if(this.lexer.state.linkParenPossible===false)return;let t=e.charCodeAt(0);if(t!==91&&t!==33)return;let n=this.rules.inline.link.exec(e);if(n){let r=n[0].charAt(0)==="!"?2:1;if(!this.options.pedantic&&Ot(e,n[1],r,this.rules))return;let s=n[2].trim();if(!this.options.pedantic&&this.rules.other.startAngleBracket.test(s)){if(!this.rules.other.endAngleBracket.test(s))return;let c=H(s.slice(0,-1),"\\");if((s.length-c.length)%2===0)return}else {let c=Ne(n[2],"()");if(c===-2)return;if(c>-1){let u=(n[0].charAt(0)==="!"?5:4)+n[1].length+c;n[2]=n[2].substring(0,c),n[0]=n[0].substring(0,u).trim(),n[3]="";}}let i=H(n[0].slice(0,-1),"\\");if((n[0].length-i.length)%2===0)return;let o=n[2],l="";if(this.options.pedantic){let c=this.rules.other.pedanticHrefTitle.exec(o);c&&(o=c[1],l=c[3]);}else l=n[3]?n[3].slice(1,-1):"";return this.options.pedantic&&(o=o.trim()),this.rules.other.startAngleBracket.test(o)&&(this.options.pedantic&&!this.rules.other.endAngleBracket.test(s)?o=o.slice(1):o=o.slice(1,-1)),bt(n,{href:o&&o.replace(this.rules.inline.anyPunctuation,"$1"),title:l&&l.replace(this.rules.inline.anyPunctuation,"$1")},n[0],this.lexer,this.rules)}}reflink(e,t){let n=e.charCodeAt(0);if(n!==91&&n!==33)return;let r;if((r=this.rules.inline.reflink.exec(e))||(r=this.rules.inline.nolink.exec(e))){let s=r[0].charAt(0)==="!"?2:1;if(!this.options.pedantic&&Ot(e,r[1],s,this.rules))return;let i=t[ae(r[2]||r[1],this.options.pedantic)];if(!i){let o=r[0].charAt(0);return {type:"text",raw:o,text:o}}return bt(r,i,r[0],this.lexer,this.rules)}}emStrong(e,t,n=""){let r=this.rules.inline.emStrongLDelim.exec(e);if(!r||!r[1]&&!r[2]&&!r[3]&&!r[4])return;let s=r[0][0],i=n===s,o=t.length-e.length,l=o;for(;!this.options.pedantic&&l>0&&t[l-1]===s;)l--;let c=[...t.slice(Math.max(0,l-2),l)].at(-1)??"",p=c==="*"||c==="_"||this.rules.inline.punctuation.test(c);l<o&&(n=c);let u=l<o?p:n==="*"||n==="_"||this.rules.inline.punctuation.test(n);if(r[4]&&this.rules.other.unicodeAlphaNumeric.test(n))return;let x=r[1]||r[3]||"";if(!x||!n||u){let b=[...r[0]].length-1,f,k,h=b,R=0,d=0,m=0,w=0,T=s==="*"?"_":"*",z=o-l+b,M=!this.options.pedantic&&!!c.trim()&&(!!x||s==="*"&&!p);if(s!=="*"&&s!=="_")return;let A=s==="*"?this.rules.inline.emStrongRDelimAst:this.rules.inline.emStrongRDelimUnd,$=Re(this,t,s),q=t.length-e.length+b;if($<q)return;t=t.slice(-1*e.length+b);let le=$-q;for(A.lastIndex=0;(r=A.exec(t))!==null&&!(r.index>le);){if(f=r[1]||r[2]||r[3]||r[4]||r[5]||r[6],!f)continue;k=[...f].length;let G=k>h-b,C=k<=d&&!!((m+k)%3||!(m%3||k%3));if(C){for(;w<r.index&&t[w]!==T;)w++;C=w>=r.index;}if(r[3]||r[4]){h+=k;continue}else if((r[5]||r[6]||M&&G)&&z%3&&!((z+k)%3)){if(i&&(r[5]||r[6]))break;C?(R-=k,d-=k):(R+=k,!this.options.pedantic&&(r[5]||r[6])&&(d+=k,m=k));continue}if(C&&h<=k)break;if(h-=k,G&&(d=0),h>0)continue;k=Math.min(k,k+h+R);let D=[...r[0]][0].length,Q=e.slice(0,b+r.index+D+k);if(Math.min(b,k)%2){let K=Q.slice(1,-1);return {type:"em",raw:Q,text:K,tokens:this.lexer.inlineTokens(K)}}let U=Q.slice(2,-2);return {type:"strong",raw:Q,text:U,tokens:this.lexer.inlineTokens(U)}}}}codespan(e){if(e.charCodeAt(0)!==96)return;let t=this.rules.inline.code.exec(e);if(t){let n=t[2].replace(this.rules.other.newLineCharGlobal," "),r=this.rules.other.nonSpaceChar.test(n),s=this.rules.other.startingSpaceChar.test(n)&&this.rules.other.endingSpaceChar.test(n);return r&&s&&(n=n.substring(1,n.length-1)),{type:"codespan",raw:t[0],text:n}}}br(e){let t=e.charCodeAt(0);if(t!==32&&t!==92&&t!==10)return;let n=this.rules.inline.br.exec(e);if(n)return {type:"br",raw:n[0]}}del(e,t,n=""){if(e.charCodeAt(0)!==126)return;let r=this.rules.inline.delLDelim.exec(e);if(!r)return;if(!(r[1]||"")||!n||this.rules.inline.punctuation.test(n)){let i=[...r[0]].length-1,o,l,c=i,p=this.rules.inline.delRDelim,u=Oe(this,t),x=t.length-e.length+i;if(u<x)return;t=t.slice(-1*e.length+i);let b=u-x;for(p.lastIndex=0;(r=p.exec(t))!==null&&!(r.index>b);){if(o=r[1]||r[2]||r[3]||r[4]||r[5]||r[6],!o||(l=[...o].length,l!==i))continue;if(r[3]||r[4]){c+=l;continue}if(c-=l,c>0)continue;l=Math.min(l,l+c);let f=[...r[0]][0].length,k=e.slice(0,i+r.index+f+l),h=k.slice(i,-i);return {type:"del",raw:k,text:h,tokens:this.lexer.inlineTokens(h)}}}}autolink(e){if(e.charCodeAt(0)!==60)return;let t=this.rules.inline.autolink.exec(e);if(t){let n,r;return t[2]==="@"?(n=t[1],r="mailto:"+n):(n=t[1],r=n),{type:"link",raw:t[0],text:n,href:r,autolink:true,tokens:[{type:"text",raw:n,text:n}]}}}url(e){let t;if(t=this.rules.inline.url.exec(e)){let n,r;if(t[2]==="@")n=t[0],r="mailto:"+n;else {let s;do s=t[0],t[0]=this.rules.inline._backpedal.exec(t[0])?.[0]??"";while(s!==t[0]);n=t[0],t[1]==="www."?r="http://"+t[0]:r=t[0];}return {type:"link",raw:t[0],text:n,href:r,autolink:true,tokens:[{type:"text",raw:n,text:n}]}}}inlineText(e){return ve(e,this.rules.inline.text,this.lexer.state.inRawBlock)}};function ve(a,e,t){let n=e.exec(a);if(n)return {type:"text",raw:n[0],text:t?n[0]:ft(n[0]),escaped:t}}var _$1=class a{tokens;options;state;inlineQueue;tokenizer;constructor(e){this.tokens=[],this.tokens.links=Object.create(null),this.options=e||E,this.options.tokenizer=this.options.tokenizer||new L$1,this.tokenizer=this.options.tokenizer,this.tokenizer.options=this.options,this.tokenizer.lexer=this,this.inlineQueue=[],this.state={inLink:false,inRawBlock:false,linkEmitted:false,linkParenPossible:true,top:true,inBlockquote:false};let t={other:O,block:ge.normal,inline:ie.normal};this.options.pedantic?(t.block=ge.pedantic,t.inline=ie.pedantic):this.options.gfm&&(t.block=ge.gfm,this.options.breaks?t.inline=ie.breaks:t.inline=ie.gfm),this.tokenizer.rules=t;}static get rules(){return {block:ge,inline:ie}}static lex(e,t){return new a(t).lex(e)}static lexInline(e,t){let n=new a(t);return e.includes("\r")&&(e=e.replace(O.carriageReturn,`
-`)),n.inlineTokens(e)}lex(e){e=e.replace(O.carriageReturn,`
-`),this.blockTokens(e,this.tokens);for(let t=0;t<this.inlineQueue.length;t++){let n=this.inlineQueue[t];this.state.inRawBlock=false,this.inlineTokens(n.src,n.tokens);}return this.inlineQueue=[],this.tokens}blockTokens(e,t=[],n=false){this.tokenizer.lexer=this;let r=this.state.lastToken;this.options.pedantic&&(e=e.replace(O.tabCharGlobal,"    ").replace(O.spaceLine,""));let s=1/0,i,o=this.options.gfm&&!this.options.pedantic&&this.tokenizer.paragraph===L$1.prototype.paragraph;for(;e;){if(e.length<s)s=e.length;else {this.#r(e.charCodeAt(0));break}this.state.lastToken=t.at(-1);let l;if(this.options.extensions?.block?.some(p=>(l=p.call({lexer:this},e,t))?(e=e.substring(l.raw.length),t.push(l),true):false))continue;if(l=this.tokenizer.space(e)){e=e.substring(l.raw.length);let p=t.at(-1);l.raw.length===1&&p!==void 0?p.raw+=`
-`:t.push(l);continue}if(l=this.tokenizer.code(e)){e=e.substring(l.raw.length);let p=t.at(-1);p?.type==="paragraph"||p?.type==="text"?(p.raw+=(p.raw.endsWith(`
+${R}`,s=`${s}
+${R}`;}if(n=n.slice(f),n.length>0&&!this.rules.other.blockquoteStart.test(n[0]))break;continue}}return {type:"blockquote",raw:r,tokens:o,text:s}}}list(e){let t=this.rules.block.list.exec(e);if(t){if(!this.options.pedantic&&this.lexer.state.lastToken?.type==="text"&&!this.rules.other.listInterruptsParagraph.test(e))return;let n=e,r=()=>n.length-e.length,s=t[1].trim(),o=s.length>1,i={type:"list",raw:"",ordered:o,start:o?+s.slice(0,-1):"",loose:false,items:[]};s=o?`\\d{1,9}\\${s.slice(-1)}`:`\\${s}`,this.options.pedantic&&(s=o?s:"[*+-]");let a=this.rules.other.listItemRegex(s),c=false;for(;e;){let h=false,p="";if(!(t=a.exec(e))||this.rules.block.hr.test(e))break;let k=r();e=e.substring(t[0].length);let m=t[2].split(`
+`,1)[0],b=t[1].length,f=this.options.pedantic?te$1(m,b):m.replace(this.rules.other.leadingSpaceTab,H=>te$1(H,b)),R=e.split(`
+`,1)[0],E=!f.trim(),T=0;if(this.options.pedantic?(T=2,p=f.trimStart()):E?T=b+1:(T=f.search(this.rules.other.nonSpaceChar),T=T>4?1:T,p=f.slice(T),T+=b),E&&this.rules.other.blankLine.test(R)&&(e=e.substring(R.length+1),h=true),!h){let H=this.rules.other.nextBulletRegex(T),K=this.rules.other.hrRegex(T),re=this.rules.other.fencesBeginRegex(T),B=this.options.pedantic?this.rules.other.pedanticHeadingBeginRegex(T):this.rules.other.headingBeginRegex(T),X=this.rules.other.htmlBeginRegex(T),se=this.rules.other.blockquoteBeginRegex(T),le=false;for(;e;){let we=e.split(`
+`,1)[0],Z;if(R=we,this.options.pedantic?(R=R.replace(this.rules.other.listReplaceNesting,"  "),Z=R):Z=R.replace(this.rules.other.leadingSpaceTab,$=>te$1($)),re.test(R)||B.test(R)||X.test(R)||se.test(R)||H.test(R)||K.test(R))break;if(Z.search(this.rules.other.nonSpaceChar)>=T||!R.trim())p+=`
+`+Z.slice(T),le=false;else {if(E)break;let $=f;if(!this.options.pedantic&&!p.includes(`
+`)&&!f.includes("	")){let j;for(;!K.test($)&&(j=this.rules.other.nestedBlockMarker.exec($));)$=$.slice(j[0].length);if(!$.trim())break}if($.replace(this.rules.other.tabCharGlobal,"    ").search(this.rules.other.nonSpaceChar)>=4||re.test($)||B.test($)||X.test($)||K.test($))break;if(!this.options.pedantic&&!le){let j=f.replace(this.rules.other.nestedContainerMarkers,"");if(this.rules.block.fences.test(j)||this.rules.block.heading.test(j)||this.rules.block.hr.test(j))break}let je=!this.options.pedantic&&/^ {0,3}(?:=+|-+) *$/.test(R)&&this.rules.block.lheading.test(`${f}
+${R}`)?`    ${Z.replace(/^ {0,3}/,"")}`:R;p+=`
+`+je,le=true;}E=!R.trim(),e=e.substring(we.length+1),f=Z.slice(T);}}let U=n.slice(k,r());i.loose||(c?i.loose=true:this.rules.other.doubleBlankLine.test(U)&&(c=true)),i.items.push({type:"list_item",raw:U,task:!!this.options.gfm&&this.rules.other.listIsTask.test(p),loose:false,text:p,tokens:[]});}let u=i.items.at(-1);if(u)u.raw=u.raw.trimEnd(),u.text=u.text.trimEnd();else return;i.raw=n.slice(0,r()).trimEnd();let d=[];for(let h of i.items)if(this.lexer.state.top=false,d.push(this.lexer.inlineQueue.length),h.tokens=this.lexer.blockTokens(h.text,[]),!i.loose){let p=h.tokens.filter(m=>m.type==="space"),k=p.length>0&&p.some(m=>this.rules.other.anyLine.test(m.raw));i.loose=k;}for(let h=0;h<i.items.length;h++){let p=i.items[h],k=p.tokens[0];if(p.task&&(k?.type==="text"||k?.type==="paragraph")){p.text=p.text.replace(this.rules.other.listReplaceTask,""),k.raw=k.raw.replace(this.rules.other.listReplaceTask,""),k.text=k.text.replace(this.rules.other.listReplaceTask,"");let m=this.lexer.inlineQueue;for(let f=d[h];f<m.length;f++)if(m[f].tokens===k.tokens){m[f].src=m[f].src.replace(this.rules.other.listReplaceTask,"");break}let b=this.rules.other.listTaskCheckbox.exec(p.raw);if(b){let f={type:"checkbox",raw:b[0]+" ",checked:b[0]!=="[ ]"};p.checked=f.checked,i.loose?p.tokens[0]&&["paragraph","text"].includes(p.tokens[0].type)&&"tokens"in p.tokens[0]&&p.tokens[0].tokens?(p.tokens[0].raw=f.raw+p.tokens[0].raw,p.tokens[0].text=f.raw+p.tokens[0].text,p.tokens[0].tokens.unshift(f)):p.tokens.unshift({type:"paragraph",raw:f.raw,text:f.raw,tokens:[f]}):p.tokens.unshift(f);}}else p.task&&(p.task=false);}if(i.loose)for(let h of i.items){h.loose=true;for(let p of h.tokens)p.type==="text"&&(p.type="paragraph");}return i}}html(e){let t=this.rules.block.html.exec(e);if(t){if(this.lexer.state.lastToken?.type==="paragraph"&&!this.rules.other.htmlBeginRegex(4).test(e))return;let n=Re(t[0]);return {type:"html",block:true,raw:n,pre:t[1]==="pre"||t[1]==="script"||t[1]==="style",text:n}}}def(e){let t=this.rules.block.def.exec(e);if(t){if(!this.rules.other.startAngleBracket.test(t[2])&&Te(t[2],"()")!==-1)return;let n=W(t[1]),r=t[2]?t[2].replace(this.rules.other.hrefBrackets,"$1").replace(this.rules.inline.anyPunctuation,"$1"):"",s=t[3]?t[3].substring(1,t[3].length-1).replace(this.rules.inline.anyPunctuation,"$1"):t[3];return {type:"def",tag:n,raw:C(t[0],`
+`),href:r,title:s}}}table(e){let t=this.rules.block.table.exec(e);if(!t||!this.rules.other.tableDelimiter.test(t[2]))return;let n=be(t[1]),r=t[2].replace(this.rules.other.tableAlignChars,"").split("|"),s=t[3]?.trim()?t[3].replace(this.rules.other.tableRowBlankLine,"").split(`
+`):[],o={type:"table",raw:C(t[0],`
+`),header:[],align:[],rows:[]};if(n.length===r.length){for(let i of r)this.rules.other.tableAlignRight.test(i)?o.align.push("right"):this.rules.other.tableAlignCenter.test(i)?o.align.push("center"):this.rules.other.tableAlignLeft.test(i)?o.align.push("left"):o.align.push(null);for(let i=0;i<n.length;i++)o.header.push({text:n[i],tokens:this.lexer.inline(n[i]),header:true,align:o.align[i]});for(let i of s)o.rows.push(be(i,o.header.length).map((a,c)=>({text:a,tokens:this.lexer.inline(a),header:false,align:o.align[c]})));return o}}lheading(e){let t=this.rules.block.lheading.exec(e);if(t){let n=t[1].trim();return {type:"heading",raw:C(t[0],`
+`),depth:t[2].charAt(0)==="="?1:2,text:n,tokens:this.lexer.inline(n)}}}paragraph(e){let t=this.rules.block.paragraph.exec(e);if(t){let n=t[1].charAt(t[1].length-1)===`
+`?t[1].slice(0,-1):t[1];return {type:"paragraph",raw:t[0],text:n,tokens:this.lexer.inline(n)}}}text(e){let t=this.rules.block.text.exec(e);if(t)return {type:"text",raw:t[0],text:t[0],tokens:this.lexer.inline(t[0])}}escape(e){if(e.charCodeAt(0)!==92)return;let t=this.rules.inline.escape.exec(e);if(t)return {type:"escape",raw:t[0],text:t[1]}}tag(e){if(e.charCodeAt(0)!==60)return;let t=this.rules.inline.tag.exec(e);if(t)return !this.lexer.state.inLink&&this.rules.other.startATag.test(t[0])?this.lexer.state.inLink=true:this.lexer.state.inLink&&this.rules.other.endATag.test(t[0])&&(this.lexer.state.inLink=false),!this.lexer.state.inRawBlock&&this.rules.other.startPreScriptTag.test(t[0])?this.lexer.state.inRawBlock=true:this.lexer.state.inRawBlock&&this.rules.other.endPreScriptTag.test(t[0])&&(this.lexer.state.inRawBlock=false),{type:"html",raw:t[0],inLink:this.lexer.state.inLink,inRawBlock:this.lexer.state.inRawBlock,block:false,text:t[0]}}link(e){if(this.lexer.state.linkParenPossible===false)return;let t=e.charCodeAt(0);if(t!==91&&t!==33)return;let n=this.rules.inline.link.exec(e);if(n){let r=n[0].charAt(0)==="!"?2:1;if(!this.options.pedantic&&Ze(e,n[1],r,this.rules))return;let s=n[2].trim();if(!this.options.pedantic&&this.rules.other.startAngleBracket.test(s)){if(!this.rules.other.endAngleBracket.test(s))return;let c=C(s.slice(0,-1),"\\");if((s.length-c.length)%2===0)return}else {let c=Te(n[2],"()");if(c===-2)return;if(c>-1){let d=(n[0].indexOf("!")===0?5:4)+n[1].length+c;n[2]=n[2].substring(0,c),n[0]=n[0].substring(0,d).trim(),n[3]="";}}let o=C(n[0].slice(0,-1),"\\");if((n[0].length-o.length)%2===0)return;let i=n[2],a="";if(this.options.pedantic){let c=this.rules.other.pedanticHrefTitle.exec(i);c&&(i=c[1],a=c[3]);}else a=n[3]?n[3].slice(1,-1):"";return i=i.trim(),this.rules.other.startAngleBracket.test(i)&&(this.options.pedantic&&!this.rules.other.endAngleBracket.test(s)?i=i.slice(1):i=i.slice(1,-1)),He(n,{href:i&&i.replace(this.rules.inline.anyPunctuation,"$1"),title:a&&a.replace(this.rules.inline.anyPunctuation,"$1")},n[0],this.lexer,this.rules)}}reflink(e,t){let n=e.charCodeAt(0);if(n!==91&&n!==33)return;let r;if((r=this.rules.inline.reflink.exec(e))||(r=this.rules.inline.nolink.exec(e))){let s=r[0].charAt(0)==="!"?2:1;if(!this.options.pedantic&&Ze(e,r[1],s,this.rules))return;let o=t[W(r[2]||r[1])];if(!o){let i=r[0].charAt(0);return {type:"text",raw:i,text:i}}return He(r,o,r[0],this.lexer,this.rules)}}emStrong(e,t,n=""){let r=this.rules.inline.emStrongLDelim.exec(e);if(!r||!r[1]&&!r[2]&&!r[3]&&!r[4])return;let s=r[0][0],o=n===s,i=t.length-e.length,a=i;for(;!this.options.pedantic&&a>0&&t[a-1]===s;)a--;let c=[...t.slice(Math.max(0,a-2),a)].at(-1)??"",u=c==="*"||c==="_"||!!this.rules.inline.punctuation.exec(c);a<i&&(n=c);let d=a<i?u:n==="*"||n==="_"||!!this.rules.inline.punctuation.exec(n);if(r[4]&&n.match(this.rules.other.unicodeAlphaNumeric))return;let h=r[1]||r[3]||"";if(!h||!n||d){let p=[...r[0]].length-1,k,m,b=p,f=0,R=i-a+p,E=!this.options.pedantic&&!!c.trim()&&(!!h||s==="*"&&!u);if(s!=="*"&&s!=="_")return;let T=s==="*"?this.rules.inline.emStrongRDelimAst:this.rules.inline.emStrongRDelimUnd,U=oe(this,t,s),H=t.length-e.length+p;if(U<H)return;t=t.slice(-1*e.length+p);let K=U-H;for(T.lastIndex=0;(r=T.exec(t))!==null&&!(r.index>K);){if(k=r[1]||r[2]||r[3]||r[4]||r[5]||r[6],!k)continue;if(m=[...k].length,r[3]||r[4]){b+=m;continue}else if((r[5]||r[6]||E)&&R%3&&!((R+m)%3)){if(o&&(r[5]||r[6]))break;f+=m;continue}if(b-=m,b>0)continue;m=Math.min(m,m+b+f);let re=[...r[0]][0].length,B=e.slice(0,p+r.index+re+m);if(Math.min(p,m)%2){let se=B.slice(1,-1);return {type:"em",raw:B,text:se,tokens:this.lexer.inlineTokens(se)}}let X=B.slice(2,-2);return {type:"strong",raw:B,text:X,tokens:this.lexer.inlineTokens(X)}}}}codespan(e){if(e.charCodeAt(0)!==96)return;let t=this.rules.inline.code.exec(e);if(t){let n=t[2].replace(this.rules.other.newLineCharGlobal," "),r=this.rules.other.nonSpaceChar.test(n),s=this.rules.other.startingSpaceChar.test(n)&&this.rules.other.endingSpaceChar.test(n);return r&&s&&(n=n.substring(1,n.length-1)),{type:"codespan",raw:t[0],text:n}}}br(e){let t=e.charCodeAt(0);if(t!==32&&t!==92&&t!==10)return;let n=this.rules.inline.br.exec(e);if(n)return {type:"br",raw:n[0]}}del(e,t,n=""){if(e.charCodeAt(0)!==126)return;let r=this.rules.inline.delLDelim.exec(e);if(!r)return;if(!(r[1]||"")||!n||this.rules.inline.punctuation.exec(n)){let o=[...r[0]].length-1,i,a,c=o,u=this.rules.inline.delRDelim,d=ae(this,t),h=t.length-e.length+o;if(d<h)return;t=t.slice(-1*e.length+o);let p=d-h;for(u.lastIndex=0;(r=u.exec(t))!==null&&!(r.index>p);){if(i=r[1]||r[2]||r[3]||r[4]||r[5]||r[6],!i||(a=[...i].length,a!==o))continue;if(r[3]||r[4]){c+=a;continue}if(c-=a,c>0)continue;a=Math.min(a,a+c);let k=[...r[0]][0].length,m=e.slice(0,o+r.index+k+a),b=m.slice(o,-o);return {type:"del",raw:m,text:b,tokens:this.lexer.inlineTokens(b)}}}}autolink(e){if(e.charCodeAt(0)!==60)return;let t=this.rules.inline.autolink.exec(e);if(t){let n,r;return t[2]==="@"?(n=t[1],r="mailto:"+n):(n=t[1],r=n),{type:"link",raw:t[0],text:n,href:r,autolink:true,tokens:[{type:"text",raw:n,text:n}]}}}url(e){let t;if(t=this.rules.inline.url.exec(e)){let n,r;if(t[2]==="@")n=t[0],r="mailto:"+n;else {let s;do s=t[0],t[0]=this.rules.inline._backpedal.exec(t[0])?.[0]??"";while(s!==t[0]);n=t[0],t[1]==="www."?r="http://"+t[0]:r=t[0];}return {type:"link",raw:t[0],text:n,href:r,autolink:true,tokens:[{type:"text",raw:n,text:n}]}}}inlineText(e){let t=this.rules.inline.text.exec(e);if(t){let n=this.lexer.state.inRawBlock;return {type:"text",raw:t[0],text:n?t[0]:De(t[0]),escaped:n}}}};var w=class l{tokens;options;state;inlineQueue;tokenizer;constructor(e){this.tokens=[],this.tokens.links=Object.create(null),this.options=e||S,this.options.tokenizer=this.options.tokenizer||new _$1,this.tokenizer=this.options.tokenizer,this.tokenizer.options=this.options,this.tokenizer.lexer=this,this.inlineQueue=[],this.state={inLink:false,inRawBlock:false,linkEmitted:false,linkParenPossible:true,top:true};let t={other:O,block:ee.normal,inline:F.normal};this.options.pedantic?(t.block=ee.pedantic,t.inline=F.pedantic):this.options.gfm&&(t.block=ee.gfm,this.options.breaks?t.inline=F.breaks:t.inline=F.gfm),this.tokenizer.rules=t;}static get rules(){return {block:ee,inline:F}}static lex(e,t){return new l(t).lex(e)}static lexInline(e,t){return new l(t).inlineTokens(e)}lex(e){e=e.replace(O.carriageReturn,`
+`),this.blockTokens(e,this.tokens);for(let t=0;t<this.inlineQueue.length;t++){let n=this.inlineQueue[t];this.state.inRawBlock=false,this.inlineTokens(n.src,n.tokens);}return this.inlineQueue=[],this.tokens}blockTokens(e,t=[],n=false){this.tokenizer.lexer=this;let r=this.state.lastToken;this.options.pedantic&&(e=e.replace(O.tabCharGlobal,"    ").replace(O.spaceLine,""));let s=1/0,o,i=this.options.gfm&&!this.options.pedantic&&this.tokenizer.paragraph===_$1.prototype.paragraph;for(;e;){if(e.length<s)s=e.length;else {this.infiniteLoopError(e.charCodeAt(0));break}this.state.lastToken=t.at(-1);let a;if(this.options.extensions?.block?.some(u=>(a=u.call({lexer:this},e,t))?(e=e.substring(a.raw.length),t.push(a),true):false))continue;if(a=this.tokenizer.space(e)){e=e.substring(a.raw.length);let u=t.at(-1);a.raw.length===1&&u!==void 0?u.raw+=`
+`:t.push(a);continue}if(a=this.tokenizer.code(e)){e=e.substring(a.raw.length);let u=t.at(-1);u?.type==="paragraph"||u?.type==="text"?(u.raw+=(u.raw.endsWith(`
 `)?"":`
-`)+l.raw,p.text+=`
-`+l.text,this.inlineQueue.at(-1).src=p.text):t.push(l);continue}if(l=this.tokenizer.fences(e)){e=e.substring(l.raw.length),t.push(l);continue}if(l=this.tokenizer.heading(e)){e=e.substring(l.raw.length),t.push(l);continue}if(l=this.tokenizer.hr(e)){e=e.substring(l.raw.length),t.push(l);continue}if(l=this.tokenizer.blockquote(e)){e=e.substring(l.raw.length),t.push(l);continue}if(l=this.tokenizer.list(e)){e=e.substring(l.raw.length),t.push(l);continue}if(l=this.tokenizer.html(e)){e=e.substring(l.raw.length),t.push(l);continue}if(l=this.tokenizer.def(e)){e=e.substring(l.raw.length);let p=t.at(-1);p?.type==="paragraph"||p?.type==="text"?(p.raw+=(p.raw.endsWith(`
+`)+a.raw,u.text+=`
+`+a.text,this.inlineQueue.at(-1).src=u.text):t.push(a);continue}if(a=this.tokenizer.fences(e)){e=e.substring(a.raw.length),t.push(a);continue}if(a=this.tokenizer.heading(e)){e=e.substring(a.raw.length),t.push(a);continue}if(a=this.tokenizer.hr(e)){e=e.substring(a.raw.length),t.push(a);continue}if(a=this.tokenizer.blockquote(e)){e=e.substring(a.raw.length),t.push(a);continue}if(a=this.tokenizer.list(e)){e=e.substring(a.raw.length),t.push(a);continue}if(a=this.tokenizer.html(e)){e=e.substring(a.raw.length),t.push(a);continue}if(a=this.tokenizer.def(e)){e=e.substring(a.raw.length);let u=t.at(-1);u?.type==="paragraph"||u?.type==="text"?(u.raw+=(u.raw.endsWith(`
 `)?"":`
-`)+l.raw,p.text+=`
-`+l.raw,this.inlineQueue.at(-1).src=p.text):(this.tokens.links[l.tag]||(this.tokens.links[l.tag]={href:l.href,title:l.title}),t.push(l));continue}if(l=this.tokenizer.table(e)){e=e.substring(l.raw.length),t.push(l);continue}if(l=this.tokenizer.lheading(e)){e=e.substring(l.raw.length),t.push(l);continue}let c=e;if(this.options.extensions?.startBlock){let p=1/0,u=e.slice(1),x;this.options.extensions.startBlock.forEach(b=>{x=b.call({lexer:this},u),typeof x=="number"&&x>=0&&(p=Math.min(p,x));}),p<1/0&&p>=0&&(c=e.substring(0,p+1));}if(this.state.top&&(l=this.tokenizer.paragraph(c))){let p=t.at(-1);(n||p===i&&o)&&p?.type==="paragraph"?(p.raw+=(p.raw.endsWith(`
+`)+a.raw,u.text+=`
+`+a.raw,this.inlineQueue.at(-1).src=u.text):(this.tokens.links[a.tag]||(this.tokens.links[a.tag]={href:a.href,title:a.title}),t.push(a));continue}if(a=this.tokenizer.table(e)){e=e.substring(a.raw.length),t.push(a);continue}if(a=this.tokenizer.lheading(e)){e=e.substring(a.raw.length),t.push(a);continue}let c=e;if(this.options.extensions?.startBlock){let u=1/0,d=e.slice(1),h;this.options.extensions.startBlock.forEach(p=>{h=p.call({lexer:this},d),typeof h=="number"&&h>=0&&(u=Math.min(u,h));}),u<1/0&&u>=0&&(c=e.substring(0,u+1));}if(this.state.top&&(a=this.tokenizer.paragraph(c))){let u=t.at(-1);(n||u===o&&i)&&u?.type==="paragraph"?(u.raw+=(u.raw.endsWith(`
 `)?"":`
-`)+l.raw,p.text+=`
-`+l.text,this.inlineQueue.pop(),this.inlineQueue.at(-1).src=p.text,i=p):(t.push(l),i=l),n=c.length!==e.length,e=e.substring(l.raw.length);continue}if(l=this.tokenizer.text(e)){e=e.substring(l.raw.length);let p=t.at(-1);p?.type==="text"?(p.raw+=(p.raw.endsWith(`
+`)+a.raw,u.text+=`
+`+a.text,this.inlineQueue.pop(),this.inlineQueue.at(-1).src=u.text,o=u):(t.push(a),o=a),n=c.length!==e.length,e=e.substring(a.raw.length);continue}if(a=this.tokenizer.text(e)){e=e.substring(a.raw.length);let u=t.at(-1);u?.type==="text"?(u.raw+=(u.raw.endsWith(`
 `)?"":`
-`)+l.raw,p.text+=`
-`+l.text,this.inlineQueue.pop(),this.inlineQueue.at(-1).src=p.text):t.push(l);continue}if(e){this.#r(e.charCodeAt(0));break}}return this.state.top=true,this.state.lastToken=r,t}inline(e,t=[]){return this.inlineQueue.push({src:e,tokens:t}),t}#e(e){if(!e.includes("["))return  false;let t=this.tokenizer.rules.inline.link;for(let n of e.matchAll(this.tokenizer.rules.inline.blockSkip))if(t.test(n[0])&&e.charAt(n.index-1)!=="!")return  true;for(let n of e.matchAll(this.tokenizer.rules.inline.reflinkSearch)){let r=n[0],s=r.lastIndexOf("[");if(!(r.charAt(0)==="!"||!Object.hasOwn(this.tokens.links,ae(r.slice(s+1,-1),this.options.pedantic)))&&!(s>1&&this.#e(r.slice(1,s-1))))return  true}return  false}inlineTokens(e,t=[]){this.tokenizer.lexer=this;let n=this.state.linkParenPossible;this.state.linkParenPossible=e.includes(")");try{return this.#t(e,t)}finally{this.state.linkParenPossible=n;}}#t(e,t){let n=e.includes("*")||e.includes("_")||e.includes("~"),r=n||this.options.hooks?.emStrongMask||this.tokenizer.emStrong!==L$1.prototype.emStrong||this.tokenizer.del!==L$1.prototype.del?this.#i(e):e;if(!n)return this.#n(e,r,t);kt(this.tokenizer,r);try{return this.#n(e,r,t)}finally{xt(this.tokenizer);}}#n(e,t,n){let r=this.tokenizer.url===L$1.prototype.url&&this.tokenizer.inlineText===L$1.prototype.inlineText&&ht(this.tokenizer.rules.inline),s=e.length,i=r&&e.includes("@")?e.matchAll(r.bare):void 0,o=i?.next().value,l=false,c="",p=1/0;for(;e;){if(e.length<p)p=e.length;else {this.#r(e.charCodeAt(0));break}l||(c=""),l=false;let u;if(this.options.extensions?.inline?.some(h=>(u=h.call({lexer:this},e,n))?(e=e.substring(u.raw.length),n.push(u),true):false))continue;if(u=this.tokenizer.escape(e)){e=e.substring(u.raw.length),n.push(u);continue}if(u=this.tokenizer.tag(e)){e=e.substring(u.raw.length),n.push(u);continue}if(u=this.tokenizer.link(e)){e=e.substring(u.raw.length),n.push(u);continue}if(u=this.tokenizer.reflink(e,this.tokens.links)){e=e.substring(u.raw.length);let h=n.at(-1);u.type==="text"&&h?.type==="text"?(h.raw+=u.raw,h.text+=u.text):n.push(u);continue}let x=e[0];if(x==="*"||x==="_"){let h=t.length-e.length;if(Re(this.tokenizer,t,x)<=h){let d=1;for(;d<e.length&&e.charCodeAt(d)===x.charCodeAt(0);)d++;let m=e.substring(0,d),w=n.at(-1);w?.type==="text"&&!!w.escaped===this.state.inRawBlock?(w.raw+=m,w.text+=m):n.push({type:"text",raw:m,text:m,escaped:this.state.inRawBlock}),e=e.substring(d),c=x,l=true;continue}}else if(x==="~"){let h=t.length-e.length;if(Oe(this.tokenizer,t)<=h){let d=1;for(;d<e.length&&e.charCodeAt(d)===126;)d++;let m=e.substring(0,d),w=n.at(-1);w?.type==="text"&&!!w.escaped===this.state.inRawBlock?(w.raw+=m,w.text+=m):n.push({type:"text",raw:m,text:m,escaped:this.state.inRawBlock}),e=e.substring(d),c=x,l=true;continue}}if(u=this.tokenizer.emStrong(e,t,c)){e=e.substring(u.raw.length),n.push(u);continue}if(u=this.tokenizer.codespan(e)){e=e.substring(u.raw.length),n.push(u);continue}if(u=this.tokenizer.br(e)){e=e.substring(u.raw.length),n.push(u);continue}if(u=this.tokenizer.del(e,t,c)){e=e.substring(u.raw.length),n.push(u);continue}if(u=this.tokenizer.autolink(e)){e=e.substring(u.raw.length),n.push(u);continue}let b=1/0,f=1/0;if(i&&!this.state.inLink){let h=s-e.length;for(;o&&o.index+o[0].length<=h;)o=i.next().value;o&&(b=o.index+o[1].length-h,f=o.index+o[0].length-h);}if(!this.state.inLink&&(!r||b<=0||r.urlStart.test(e))&&(u=this.tokenizer.url(e))){e=e.substring(u.raw.length),n.push(u);continue}let k=e;if(this.options.extensions?.startInline){let h=1/0,R=e.slice(1),d;this.options.extensions.startInline.forEach(m=>{d=m.call({lexer:this},R),typeof d=="number"&&d>=0&&(h=Math.min(h,d));}),h<1/0&&h>=0&&(k=e.substring(0,h+1));}if(b>0&&f<k.length&&(k=k.slice(0,b)),u=r?ve(k,r.text,this.state.inRawBlock):this.tokenizer.inlineText(k),u){if(e=e.substring(u.raw.length),u.raw.slice(-1)!=="_"){let R=u.raw,d=R.charCodeAt(R.length-1);c=d>=56320&&d<=57343&&R.length>=2&&R.charCodeAt(R.length-2)>=55296&&R.charCodeAt(R.length-2)<=56319?R.slice(-2):R.slice(-1);}l=true;let h=n.at(-1);h?.type==="text"?(h.raw+=u.raw,h.text+=u.text):n.push(u);continue}if(e){this.#r(e.charCodeAt(0));break}}return n}#s(e,t){let{blockSkip:n,tag:r,autolink:s}=this.tokenizer.rules.inline,i="",o=0,l,c=t.lastIndexOf(">"),p;for(n.lastIndex=0;l=n.exec(e);){let u=l.index+(l[2]?l[2].length:0),x=l.index+l[0].length;if(e.charAt(u)==="<"){if(l[0]==="<"&&(p??=[t.lastIndexOf("-->"),t.lastIndexOf("?>"),t.lastIndexOf("]]>")]),u>c||p&&l[0]==="<"&&(t.startsWith("<!--",u)&&p[0]<u||t.startsWith("<?",u)&&p[1]<u||t.startsWith("<![CDATA[",u)&&p[2]<u)){n.lastIndex=u+1;continue}let b=t.slice(u),f=r.exec(b)||s.exec(b);if(!f){n.lastIndex=u+1;continue}x=u+f[0].length,n.lastIndex=x;}i+=e.slice(o,u)+"["+"a".repeat(x-u-2)+"]",o=x;}return i+e.slice(o)}#i(e){let t=e;if(this.tokens.links&&e.includes("[")){let n=this.tokenizer.rules.inline.reflinkSearch,r=s=>{let i=s.lastIndexOf("[");if(!Object.hasOwn(this.tokens.links,ae(s.slice(i+1,-1),this.options.pedantic)))return s;if(i>1&&s.charAt(0)!=="!"){let o=s.slice(1,i-1);if(this.#e(o))return "["+o.replace(n,r)+"]["+"a".repeat(s.length-i-2)+"]"}return "["+"a".repeat(s.length-2)+"]"};t=t.replace(n,r);}return t=t.replace(this.tokenizer.rules.inline.anyPunctuationOutsideCode,(n,r,s)=>s?"+".repeat(n.length):r?r+n.slice(r.length,-r.length).replaceAll("`","+")+r:n),t=this.#s(t,e),t=this.options.hooks?.emStrongMask?.call({lexer:this},t)??t,t}#r(e){let t="Infinite loop on byte: "+e;if(this.options.silent)console.error(t);else throw new Error(t)}};function We(a,e=false){let t;for(let n=0;n<a.length;n++){let r=a[n],s=r;if(r.type==="codespan"||r.type==="escape"||e&&r.type==="text"){let i=S(r.text,true);i!==r.text&&(s={...r,text:i});}else if(r.type==="link"&&r.autolink){let i=S(r.text,true),o=r.tokens,l=o&&(o.length===1&&o[0].type==="text"&&o[0].text===r.text?i!==r.text?[{...o[0],text:i}]:o:We(o,true));(i!==r.text||l!==o)&&(s=l!==o?{...r,text:i,tokens:l}:{...r,text:i});}else if("tokens"in r&&r.tokens){let i=We(r.tokens,e);i!==r.tokens&&(s={...r,tokens:i});}s!==r?(t||(t=a.slice(0,n)),t.push(s)):t&&t.push(r);}return t||a}var j=class{options;parser;constructor(e){this.options=e||E;}space(e){return ""}code({text:e,lang:t,escaped:n}){let r=(t||"").trim().match(O.notSpaceStart)?.[0],s=e?e.replace(O.endingNewline,"")+`
-`:"";return r?'<pre><code class="language-'+S(r)+'">'+(n?s:S(s,true))+`</code></pre>
-`:"<pre><code>"+(n?s:S(s,true))+`</code></pre>
+`)+a.raw,u.text+=`
+`+a.text,this.inlineQueue.pop(),this.inlineQueue.at(-1).src=u.text):t.push(a);continue}if(e){this.infiniteLoopError(e.charCodeAt(0));break}}return this.state.top=true,this.state.lastToken=r,t}inline(e,t=[]){return this.inlineQueue.push({src:e,tokens:t}),t}linkInText(e){if(!e.includes("["))return  false;let t=this.tokenizer.rules.inline.link;for(let n of e.matchAll(this.tokenizer.rules.inline.blockSkip))if(t.test(n[0])&&e.charAt(n.index-1)!=="!")return  true;for(let n of e.matchAll(this.tokenizer.rules.inline.reflinkSearch)){let r=n[0],s=r.lastIndexOf("[");if(!(r.charAt(0)==="!"||!Object.hasOwn(this.tokens.links,W(r.slice(s+1,-1))))&&!(s>1&&this.linkInText(r.slice(1,s-1))))return  true}return  false}inlineTokens(e,t=[]){this.tokenizer.lexer=this;let n=this.state.linkParenPossible;this.state.linkParenPossible=e.includes(")");try{return this.#t(e,t)}finally{this.state.linkParenPossible=n;}}#t(e,t){let n=e.includes("*")||e.includes("_")||e.includes("~"),r=n||this.options.hooks?.emStrongMask||this.tokenizer.emStrong!==_$1.prototype.emStrong||this.tokenizer.del!==_$1.prototype.del?this.#r(e):e;if(!n)return this.#e(e,r,t);qe(this.tokenizer,r);try{return this.#e(e,r,t)}finally{ve(this.tokenizer);}}#e(e,t,n){let r=false,s="",o=1/0;for(;e;){if(e.length<o)o=e.length;else {this.infiniteLoopError(e.charCodeAt(0));break}r||(s=""),r=false;let i;if(this.options.extensions?.inline?.some(u=>(i=u.call({lexer:this},e,n))?(e=e.substring(i.raw.length),n.push(i),true):false))continue;if(i=this.tokenizer.escape(e)){e=e.substring(i.raw.length),n.push(i);continue}if(i=this.tokenizer.tag(e)){e=e.substring(i.raw.length),n.push(i);continue}if(i=this.tokenizer.link(e)){e=e.substring(i.raw.length),n.push(i);continue}if(i=this.tokenizer.reflink(e,this.tokens.links)){e=e.substring(i.raw.length);let u=n.at(-1);i.type==="text"&&u?.type==="text"?(u.raw+=i.raw,u.text+=i.text):n.push(i);continue}let a=e[0];if(a==="*"||a==="_"){let u=t.length-e.length;if(oe(this.tokenizer,t,a)<=u){let h=1;for(;h<e.length&&e.charCodeAt(h)===a.charCodeAt(0);)h++;let p=e.substring(0,h),k=n.at(-1);k?.type==="text"&&!k.escaped?(k.raw+=p,k.text+=p):n.push({type:"text",raw:p,text:p,escaped:false}),e=e.substring(h),s=a,r=true;continue}}else if(a==="~"){let u=t.length-e.length;if(ae(this.tokenizer,t)<=u){let h=1;for(;h<e.length&&e.charCodeAt(h)===126;)h++;let p=e.substring(0,h),k=n.at(-1);k?.type==="text"&&!k.escaped?(k.raw+=p,k.text+=p):n.push({type:"text",raw:p,text:p,escaped:false}),e=e.substring(h),s=a,r=true;continue}}if(i=this.tokenizer.emStrong(e,t,s)){e=e.substring(i.raw.length),n.push(i);continue}if(i=this.tokenizer.codespan(e)){e=e.substring(i.raw.length),n.push(i);continue}if(i=this.tokenizer.br(e)){e=e.substring(i.raw.length),n.push(i);continue}if(i=this.tokenizer.del(e,t,s)){e=e.substring(i.raw.length),n.push(i);continue}if(i=this.tokenizer.autolink(e)){e=e.substring(i.raw.length),n.push(i);continue}if(!this.state.inLink&&(i=this.tokenizer.url(e))){e=e.substring(i.raw.length),n.push(i);continue}let c=e;if(this.options.extensions?.startInline){let u=1/0,d=e.slice(1),h;this.options.extensions.startInline.forEach(p=>{h=p.call({lexer:this},d),typeof h=="number"&&h>=0&&(u=Math.min(u,h));}),u<1/0&&u>=0&&(c=e.substring(0,u+1));}if(i=this.tokenizer.inlineText(c)){e=e.substring(i.raw.length),i.raw.slice(-1)!=="_"&&(s=i.raw.slice(-1)),r=true;let u=n.at(-1);u?.type==="text"?(u.raw+=i.raw,u.text+=i.text):n.push(i);continue}if(e){this.infiniteLoopError(e.charCodeAt(0));break}}return n}#n(e){let{blockSkip:t,tag:n,autolink:r}=this.tokenizer.rules.inline,s="",o=0,i;for(t.lastIndex=0;i=t.exec(e);){let a=i.index+(i[2]?i[2].length:0),c=i.index+i[0].length;if(e.charAt(a)==="<"){let u=e.slice(a),d=n.exec(u)||r.exec(u);if(!d){t.lastIndex=a+1;continue}c=a+d[0].length,t.lastIndex=c;}s+=e.slice(o,a)+"["+"a".repeat(c-a-2)+"]",o=c;}return s+e.slice(o)}#r(e){let t=e;if(this.tokens.links&&e.includes("[")){let n=this.tokenizer.rules.inline.reflinkSearch,r=s=>{let o=s.lastIndexOf("[");if(!Object.hasOwn(this.tokens.links,W(s.slice(o+1,-1))))return s;if(o>1&&s.charAt(0)!=="!"){let i=s.slice(1,o-1);if(this.linkInText(i))return "["+i.replace(n,r)+"]["+"a".repeat(s.length-o-2)+"]"}return "["+"a".repeat(s.length-2)+"]"};t=t.replace(n,r);}return t=t.replace(this.tokenizer.rules.inline.anyPunctuationOutsideCode,(n,r,s)=>s?"+".repeat(n.length):r?r+n.slice(r.length,-r.length).replace(/`/g,"+")+r:n),t=this.#n(t),t=this.options.hooks?.emStrongMask?.call({lexer:this},t)??t,t}infiniteLoopError(e){let t="Infinite loop on byte: "+e;if(this.options.silent)console.error(t);else throw new Error(t)}};var I=class{options;parser;constructor(e){this.options=e||S;}space(e){return ""}code({text:e,lang:t,escaped:n}){let r=(t||"").match(O.notSpaceStart)?.[0],s=e?e.replace(O.endingNewline,"")+`
+`:"";return r?'<pre><code class="language-'+y(r)+'">'+(n?s:y(s,true))+`</code></pre>
+`:"<pre><code>"+(n?s:y(s,true))+`</code></pre>
 `}blockquote({tokens:e}){return `<blockquote>
 ${this.parser.parse(e)}</blockquote>
 `}html({text:e}){return e}def(e){return ""}heading({tokens:e,depth:t}){return `<h${t}>${this.parser.parseInline(e)}</h${t}>
 `}hr(e){return `<hr>
-`}list(e){let t=e.ordered,n=e.start,r="";for(let o=0;o<e.items.length;o++){let l=e.items[o];r+=this.listitem(l);}let s=t?"ol":"ul",i=t&&n!==1?' start="'+n+'"':"";return "<"+s+i+`>
+`}list(e){let t=e.ordered,n=e.start,r="";for(let i=0;i<e.items.length;i++){let a=e.items[i];r+=this.listitem(a);}let s=t?"ol":"ul",o=t&&n!==1?' start="'+n+'"':"";return "<"+s+o+`>
 `+r+"</"+s+`>
 `}listitem(e){return `<li>${this.parser.parse(e.tokens)}</li>
 `}checkbox({checked:e}){return "<input "+(e?'checked="" ':"")+'disabled="" type="checkbox"> '}paragraph({tokens:e}){return `<p>${this.parser.parseInline(e)}</p>
-`}table(e){let t="",n="";for(let s=0;s<e.header.length;s++)n+=this.tablecell(e.header[s]);t+=this.tablerow({text:n});let r="";for(let s=0;s<e.rows.length;s++){let i=e.rows[s];n="";for(let o=0;o<i.length;o++)n+=this.tablecell(i[o]);r+=this.tablerow({text:n});}return r&&(r=`<tbody>${r}</tbody>`),`<table>
+`}table(e){let t="",n="";for(let s=0;s<e.header.length;s++)n+=this.tablecell(e.header[s]);t+=this.tablerow({text:n});let r="";for(let s=0;s<e.rows.length;s++){let o=e.rows[s];n="";for(let i=0;i<o.length;i++)n+=this.tablecell(o[i]);r+=this.tablerow({text:n});}return r&&(r=`<tbody>${r}</tbody>`),`<table>
 <thead>
 `+t+`</thead>
 `+r+`</table>
 `}tablerow({text:e}){return `<tr>
 ${e}</tr>
 `}tablecell(e){let t=this.parser.parseInline(e.tokens),n=e.header?"th":"td";return (e.align?`<${n} align="${e.align}">`:`<${n}>`)+t+`</${n}>
-`}strong({tokens:e}){return `<strong>${this.parser.parseInline(e)}</strong>`}em({tokens:e}){return `<em>${this.parser.parseInline(e)}</em>`}codespan({text:e}){return `<code>${S(e,true)}</code>`}br(e){return "<br>"}del({tokens:e}){return `<del>${this.parser.parseInline(e)}</del>`}link({href:e,title:t,text:n,tokens:r,autolink:s}){let i=s?S(n,true):this.parser.parseInline(r),o=He(e);if(o===null)return i;e=S(o,s);let l='<a href="'+e+'"';return t&&(l+=' title="'+S(t)+'"'),l+=">"+i+"</a>",l}image({href:e,title:t,text:n,tokens:r}){r&&(n=this.parser.parseInline(We(r),this.parser.textRenderer));let s=He(e);if(s===null)return S(n);e=s;let i=`<img src="${S(e)}" alt="${S(n)}"`;return t&&(i+=` title="${S(t)}"`),i+=">",i}text(e){return "tokens"in e&&e.tokens?this.parser.parseInline(e.tokens):"escaped"in e&&e.escaped?e.text:S(e.text)}};var F=class{parser;strong({text:e,tokens:t}){return t?this.parser.parseInline(t,this):e}em({text:e,tokens:t}){return t?this.parser.parseInline(t,this):e}codespan({text:e}){return e}del({text:e,tokens:t}){return t?this.parser.parseInline(t,this):e}html({text:e}){return e}text({text:e}){return e}link({text:e,tokens:t}){return t?this.parser.parseInline(t,this):e}image({text:e,tokens:t}){return t?this.parser.parseInline(t,this):e}br(){return `
-`}checkbox({raw:e}){return e}};var I=class a{options;renderer;textRenderer;constructor(e){this.options=e||E,this.options.renderer=this.options.renderer||new j,this.renderer=this.options.renderer,this.renderer.options=this.options,this.renderer.parser=this,this.textRenderer=new F,this.textRenderer.parser=this;}static parse(e,t){return new a(t).parse(e)}static parseInline(e,t){return new a(t).parseInline(e)}parse(e){this.renderer.parser=this;let t="";for(let n=0;n<e.length;n++){let r=e[n],s=this.options.extensions?.renderers;if(s&&Object.hasOwn(s,r.type)&&s[r.type]){let o=r,l=s[o.type].call({parser:this},o);if(l!==false||!["space","hr","heading","code","table","blockquote","list","checkbox","html","def","paragraph","text"].includes(o.type)){t+=l===false?"":l??"";continue}}let i=r;switch(i.type){case "space":{t+=this.renderer.space(i);break}case "hr":{t+=this.renderer.hr(i);break}case "heading":{t+=this.renderer.heading(i);break}case "code":{t+=this.renderer.code(i);break}case "table":{t+=this.renderer.table(i);break}case "blockquote":{t+=this.renderer.blockquote(i);break}case "list":{t+=this.renderer.list(i);break}case "checkbox":{t+=this.renderer.checkbox(i);break}case "html":{t+=this.renderer.html(i);break}case "def":{t+=this.renderer.def(i);break}case "paragraph":{t+=this.renderer.paragraph(i);break}case "text":{t+=this.renderer.text(i);break}default:{let o='Token with "'+i.type+'" type was not found.';if(this.options.silent)return console.error(o),"";throw new Error(o)}}}return t}parseInline(e,t=this.renderer){t.parser=this;let n="";for(let r=0;r<e.length;r++){let s=e[r],i=this.options.extensions?.renderers;if(i&&Object.hasOwn(i,s.type)&&i[s.type]){let l=i[s.type].call({parser:this},s);if(l!==false||!["escape","html","link","image","checkbox","strong","em","codespan","br","del","text"].includes(s.type)){n+=l===false?"":l??"";continue}}let o=s;switch(o.type){case "escape":{n+=t.text(o);break}case "html":{n+=t.html(o);break}case "link":{n+=t.link(o);break}case "image":{n+=t.image(o);break}case "checkbox":{n+=t.checkbox(o);break}case "strong":{n+=t.strong(o);break}case "em":{n+=t.em(o);break}case "codespan":{n+=t.codespan(o);break}case "br":{n+=t.br(o);break}case "del":{n+=t.del(o);break}case "text":{n+=t.text(o);break}default:{let l='Token with "'+o.type+'" type was not found.';if(this.options.silent)return console.error(l),"";throw new Error(l)}}}return n}};var B=class{options;block;constructor(e){this.options=e||E;}static passThroughHooks=new Set(["preprocess","postprocess","processAllTokens","emStrongMask"]);static passThroughHooksRespectAsync=new Set(["preprocess","postprocess","processAllTokens"]);preprocess(e){return e}postprocess(e){return e}processAllTokens(e){return e}emStrongMask(e){return e}provideLexer(e=this.block){return e?_$1.lex:_$1.lexInline}provideParser(e=this.block){return e?I.parse:I.parseInline}};var In=new Set(["options","parser"]),Cn=new Set(["options","rules","lexer"]),$n=new Set(["options","block"]);function X$1(a,e){if(Array.isArray(e))for(let t=0;t<e.length;t++)a.push(e[t]);else a.push(e);}var fe=class{#e=0;defaults=ne();options=this.setOptions;parse=this.#t(true);parseInline=this.#t(false);Parser=I;Renderer=j;TextRenderer=F;Lexer=_$1;Tokenizer=L$1;Hooks=B;constructor(...e){this.use(...e);}walkTokens(e,t){return this.walkTokensWithExtensions(e,t,this.defaults.extensions)}walkTokensWithExtensions(e,t,n){let r=[];for(let s of e)switch(X$1(r,t.call(this,s)),s.type){case "table":{let i=s;for(let o of i.header)X$1(r,this.walkTokensWithExtensions(o.tokens,t,n));for(let o of i.rows)for(let l of o)X$1(r,this.walkTokensWithExtensions(l.tokens,t,n));break}case "list":{let i=s;X$1(r,this.walkTokensWithExtensions(i.items,t,n));break}default:{let i=s,o=n?.childTokens&&Object.hasOwn(n.childTokens,i.type)?n.childTokens[i.type]:void 0;o?o.forEach(l=>{if(i[l]){let c=i[l].flat(1/0);X$1(r,this.walkTokensWithExtensions(c,t,n));}}):i.tokens&&X$1(r,this.walkTokensWithExtensions(i.tokens,t,n));}}return r}use(...e){let t=this.defaults.extensions||{renderers:Object.create(null),childTokens:Object.create(null)};return e.forEach(n=>{let r={...n};if(r.async=this.defaults.async||r.async||false,n.extensions&&(n.extensions.forEach(s=>{if(!s.name)throw new Error("extension name required");if("renderer"in s&&s.renderer){let i=s.renderer,o=t.renderers[s.name];o?t.renderers[s.name]=function(...l){let c=i.apply(this,l);return c===false&&(c=o.apply(this,l)),c}:t.renderers[s.name]=i;}if("tokenizer"in s&&s.tokenizer){if(!s.level||s.level!=="block"&&s.level!=="inline")throw new Error("extension level must be 'block' or 'inline'");let i=t[s.level];i?i.unshift(s.tokenizer):t[s.level]=[s.tokenizer],s.start&&(s.level==="block"?t.startBlock?t.startBlock.push(s.start):t.startBlock=[s.start]:s.level==="inline"&&(t.startInline?t.startInline.push(s.start):t.startInline=[s.start]));}"childTokens"in s&&s.childTokens&&(t.childTokens[s.name]=s.childTokens);}),r.extensions=t),n.renderer){let s=this.defaults.renderer||new j(this.defaults);for(let i in n.renderer){if(!(i in s)||i in Object.prototype)throw new Error(`renderer '${i}' does not exist`);if(In.has(i))continue;let o=i,l=n.renderer[o];if(l===void 0)continue;let c=s[o];s[o]=(...p)=>{let u=l.apply(s,p);return u===false&&(u=c.apply(s,p)),u===false?"":u??""};}r.renderer=s;}if(n.tokenizer){let s=this.defaults.tokenizer||new L$1(this.defaults);for(let i in n.tokenizer){if(!(i in s)||i in Object.prototype)throw new Error(`tokenizer '${i}' does not exist`);if(Cn.has(i))continue;let o=i,l=n.tokenizer[o];if(l===void 0)continue;let c=s[o];s[o]=(...p)=>{let u=l.apply(s,p);return u===false&&(u=c.apply(s,p)),u};}r.tokenizer=s;}if(n.hooks){let s=this.defaults.hooks||new B;for(let i in n.hooks){if(!(i in s)||i in Object.prototype)throw new Error(`hook '${i}' does not exist`);if($n.has(i))continue;let o=i,l=n.hooks[o];if(l===void 0)continue;let c=s[o];if(B.passThroughHooks.has(i)){let p=B.passThroughHooksRespectAsync.has(i);s[o]=function(u){let x=(this&&typeof this=="object"?"options"in this&&this.options?this:"lexer"in this?this.lexer?.options?.hooks:void 0:void 0)??s;if(p&&x.options.async)return (async()=>{let f=await l.call(x,u);return c.call(x,f)})();let b=l.call(x,u);return c.call(x,b)};}else s[o]=function(...p){let u=this&&typeof this=="object"&&this.options?this:s;if(u.options.async)return (async()=>{let b=await l.apply(u,p);return b===false&&(b=await c.apply(u,p)),b})();let x=l.apply(u,p);return x===false&&(x=c.apply(u,p)),x};}r.hooks=s;}if(n.walkTokens){let s=this.defaults.walkTokens,i=n.walkTokens;r.walkTokens=function(o){let l=[];return X$1(l,i.call(this,o)),s&&X$1(l,s.call(this,o)),l};}this.defaults={...this.defaults,...r};}),this}setOptions(e){return this.defaults={...this.defaults,...e},this}lexer(e,t){return _$1.lex(e,t??this.defaults)}parser(e,t){return I.parse(e,t??this.defaults)}#t(e){return (n,r)=>{let s={...r},i={...this.defaults,...s},o=this.#n(!!i.silent,!!i.async);if(this.defaults.async===true&&s.async===false)return o(new Error("marked(): The async option was set to true by an extension. Remove async: false from the parse options object to return a Promise."));if(typeof n>"u"||n===null)return o(new Error("marked(): input parameter is undefined or null"));if(typeof n!="string")return o(new Error("marked(): input parameter is of type "+Object.prototype.toString.call(n)+", string expected"));if(i.hooks&&((i.async||this.#e||i.hooks!==this.defaults.hooks)&&Object.getPrototypeOf(i.hooks)===B.prototype&&(i.hooks=Object.assign(Object.create(B.prototype),i.hooks)),i.hooks.options=i,i.hooks.block=e),i.async)return (async()=>{let c=i.hooks?await i.hooks.preprocess(n):n,u=await(i.hooks?await i.hooks.provideLexer(e):e?_$1.lex:_$1.lexInline)(c,i),x=i.hooks?await i.hooks.processAllTokens(u):u;i.walkTokens&&await Promise.all(this.walkTokensWithExtensions(x,i.walkTokens,i.extensions));let f=await(i.hooks?await i.hooks.provideParser(e):e?I.parse:I.parseInline)(x,i);return i.hooks?await i.hooks.postprocess(f):f})().catch(o);let l=i.hooks;try{l&&(this.#e++,n=l.preprocess(n));let p=(i.hooks?i.hooks.provideLexer(e):e?_$1.lex:_$1.lexInline)(n,i);i.hooks&&(p=i.hooks.processAllTokens(p)),i.walkTokens&&this.walkTokensWithExtensions(p,i.walkTokens,i.extensions);let x=(i.hooks?i.hooks.provideParser(e):e?I.parse:I.parseInline)(p,i);return i.hooks&&(x=i.hooks.postprocess(x)),x}catch(c){return o(c)}finally{l&&this.#e--;}}}#n(e,t){return n=>{let r=n instanceof Error?n:new Error(String(n)),s=r.message+`
-Please report this to https://github.com/markedjs/marked.`;if(e){let i="<p>An error occurred:</p><pre>"+S(s,true)+"</pre>";return t?Promise.resolve(i):i}try{r.message=s;}catch{}if(t)return Promise.reject(r);throw r}}};var ee=new fe;function P(a,e){return ee.parse(a,e)}function Ln(a,e){return ee.parseInline(a,e)}P.options=P.setOptions=function(a){return ee.setOptions(a),P.defaults=ee.defaults,Se(P.defaults),P};P.getDefaults=ne;P.defaults=E;function An(...a){return ee.use(...a),P.defaults=ee.defaults,Se(P.defaults),P}P.use=An;P.walkTokens=function(a,e){return ee.walkTokens(a,e)};P.parseInline=Ln;P.Parser=I;P.parser=I.parse;P.Renderer=j;P.TextRenderer=F;P.Lexer=_$1;P.lexer=_$1.lex;P.Tokenizer=L$1;P.Hooks=B;P.parse=P;P.options;P.setOptions;P.walkTokens;P.parseInline;I.parse;_$1.lex;
+`}strong({tokens:e}){return `<strong>${this.parser.parseInline(e)}</strong>`}em({tokens:e}){return `<em>${this.parser.parseInline(e)}</em>`}codespan({text:e}){return `<code>${y(e,true)}</code>`}br(e){return "<br>"}del({tokens:e}){return `<del>${this.parser.parseInline(e)}</del>`}link({href:e,title:t,text:n,tokens:r,autolink:s}){let o=s?y(n,true):this.parser.parseInline(r),i=xe(e);if(i===null)return o;e=y(i,s);let a='<a href="'+e+'"';return t&&(a+=' title="'+y(t)+'"'),a+=">"+o+"</a>",a}image({href:e,title:t,text:n,tokens:r}){r&&(n=this.parser.parseInline(r,this.parser.textRenderer));let s=xe(e);if(s===null)return y(n);e=s;let o=`<img src="${y(e)}" alt="${y(n)}"`;return t&&(o+=` title="${y(t)}"`),o+=">",o}text(e){return "tokens"in e&&e.tokens?this.parser.parseInline(e.tokens):"escaped"in e&&e.escaped?e.text:y(e.text)}};var z=class{parser;strong({text:e,tokens:t}){return t?this.parser.parseInline(t,this):e}em({text:e,tokens:t}){return t?this.parser.parseInline(t,this):e}codespan({text:e}){return e}del({text:e,tokens:t}){return t?this.parser.parseInline(t,this):e}html({text:e}){return e}text({text:e}){return e}link({text:e,tokens:t}){return t?this.parser.parseInline(t,this):e}image({text:e,tokens:t}){return t?this.parser.parseInline(t,this):e}br(){return `
+`}checkbox({raw:e}){return e}};var P=class l{options;renderer;textRenderer;constructor(e){this.options=e||S,this.options.renderer=this.options.renderer||new I,this.renderer=this.options.renderer,this.renderer.options=this.options,this.renderer.parser=this,this.textRenderer=new z,this.textRenderer.parser=this;}static parse(e,t){return new l(t).parse(e)}static parseInline(e,t){return new l(t).parseInline(e)}parse(e){this.renderer.parser=this;let t="";for(let n=0;n<e.length;n++){let r=e[n];if(this.options.extensions?.renderers?.[r.type]){let o=r,i=this.options.extensions.renderers[o.type].call({parser:this},o);if(i!==false||!["space","hr","heading","code","table","blockquote","list","checkbox","html","def","paragraph","text"].includes(o.type)){t+=i===false?"":i??"";continue}}let s=r;switch(s.type){case "space":{t+=this.renderer.space(s);break}case "hr":{t+=this.renderer.hr(s);break}case "heading":{t+=this.renderer.heading(s);break}case "code":{t+=this.renderer.code(s);break}case "table":{t+=this.renderer.table(s);break}case "blockquote":{t+=this.renderer.blockquote(s);break}case "list":{t+=this.renderer.list(s);break}case "checkbox":{t+=this.renderer.checkbox(s);break}case "html":{t+=this.renderer.html(s);break}case "def":{t+=this.renderer.def(s);break}case "paragraph":{t+=this.renderer.paragraph(s);break}case "text":{t+=this.renderer.text(s);break}default:{let o='Token with "'+s.type+'" type was not found.';if(this.options.silent)return console.error(o),"";throw new Error(o)}}}return t}parseInline(e,t=this.renderer){this.renderer.parser=this;let n="";for(let r=0;r<e.length;r++){let s=e[r];if(this.options.extensions?.renderers?.[s.type]){let i=this.options.extensions.renderers[s.type].call({parser:this},s);if(i!==false||!["escape","html","link","image","checkbox","strong","em","codespan","br","del","text"].includes(s.type)){n+=i===false?"":i??"";continue}}let o=s;switch(o.type){case "escape":{n+=t.text(o);break}case "html":{n+=t.html(o);break}case "link":{n+=t.link(o);break}case "image":{n+=t.image(o);break}case "checkbox":{n+=t.checkbox(o);break}case "strong":{n+=t.strong(o);break}case "em":{n+=t.em(o);break}case "codespan":{n+=t.codespan(o);break}case "br":{n+=t.br(o);break}case "del":{n+=t.del(o);break}case "text":{n+=t.text(o);break}default:{let i='Token with "'+o.type+'" type was not found.';if(this.options.silent)return console.error(i),"";throw new Error(i)}}}return n}};var A=class{options;block;constructor(e){this.options=e||S;}static passThroughHooks=new Set(["preprocess","postprocess","processAllTokens","emStrongMask"]);static passThroughHooksRespectAsync=new Set(["preprocess","postprocess","processAllTokens"]);preprocess(e){return e}postprocess(e){return e}processAllTokens(e){return e}emStrongMask(e){return e}provideLexer(e=this.block){return e?w.lex:w.lexInline}provideParser(e=this.block){return e?P.parse:P.parseInline}};function M$1(l,e){if(Array.isArray(e))for(let t=0;t<e.length;t++)l.push(e[t]);else l.push(e);}var ne=class{defaults=G();options=this.setOptions;parse=this.parseMarkdown(true);parseInline=this.parseMarkdown(false);Parser=P;Renderer=I;TextRenderer=z;Lexer=w;Tokenizer=_$1;Hooks=A;constructor(...e){this.use(...e);}walkTokens(e,t){let n=[];for(let r of e)switch(M$1(n,t.call(this,r)),r.type){case "table":{let s=r;for(let o of s.header)M$1(n,this.walkTokens(o.tokens,t));for(let o of s.rows)for(let i of o)M$1(n,this.walkTokens(i.tokens,t));break}case "list":{let s=r;M$1(n,this.walkTokens(s.items,t));break}default:{let s=r;this.defaults.extensions?.childTokens?.[s.type]?this.defaults.extensions.childTokens[s.type].forEach(o=>{let i=s[o].flat(1/0);M$1(n,this.walkTokens(i,t));}):s.tokens&&M$1(n,this.walkTokens(s.tokens,t));}}return n}use(...e){let t=this.defaults.extensions||{renderers:Object.create(null),childTokens:Object.create(null)};return e.forEach(n=>{let r={...n};if(r.async=this.defaults.async||r.async||false,n.extensions&&(n.extensions.forEach(s=>{if(!s.name)throw new Error("extension name required");if("renderer"in s){let o=t.renderers[s.name];o?t.renderers[s.name]=function(...i){let a=s.renderer.apply(this,i);return a===false&&(a=o.apply(this,i)),a}:t.renderers[s.name]=s.renderer;}if("tokenizer"in s){if(!s.level||s.level!=="block"&&s.level!=="inline")throw new Error("extension level must be 'block' or 'inline'");let o=t[s.level];o?o.unshift(s.tokenizer):t[s.level]=[s.tokenizer],s.start&&(s.level==="block"?t.startBlock?t.startBlock.push(s.start):t.startBlock=[s.start]:s.level==="inline"&&(t.startInline?t.startInline.push(s.start):t.startInline=[s.start]));}"childTokens"in s&&s.childTokens&&(t.childTokens[s.name]=s.childTokens);}),r.extensions=t),n.renderer){let s=this.defaults.renderer||new I(this.defaults);for(let o in n.renderer){if(!(o in s))throw new Error(`renderer '${o}' does not exist`);if(["options","parser"].includes(o))continue;let i=o,a=n.renderer[i],c=s[i];s[i]=(...u)=>{let d=a.apply(s,u);return d===false&&(d=c.apply(s,u)),d===false?"":d??""};}r.renderer=s;}if(n.tokenizer){let s=this.defaults.tokenizer||new _$1(this.defaults);for(let o in n.tokenizer){if(!(o in s))throw new Error(`tokenizer '${o}' does not exist`);if(["options","rules","lexer"].includes(o))continue;let i=o,a=n.tokenizer[i],c=s[i];s[i]=(...u)=>{let d=a.apply(s,u);return d===false&&(d=c.apply(s,u)),d};}r.tokenizer=s;}if(n.hooks){let s=this.defaults.hooks||new A;for(let o in n.hooks){if(!(o in s))throw new Error(`hook '${o}' does not exist`);if(["options","block"].includes(o))continue;let i=o,a=n.hooks[i],c=s[i];A.passThroughHooks.has(o)?s[i]=u=>{if(s.options.async&&A.passThroughHooksRespectAsync.has(o))return (async()=>{let h=await a.call(s,u);return c.call(s,h)})();let d=a.call(s,u);return c.call(s,d)}:s[i]=(...u)=>{if(s.options.async)return (async()=>{let h=await a.apply(s,u);return h===false&&(h=await c.apply(s,u)),h})();let d=a.apply(s,u);return d===false&&(d=c.apply(s,u)),d};}r.hooks=s;}if(n.walkTokens){let s=this.defaults.walkTokens,o=n.walkTokens;r.walkTokens=function(i){let a=[];return M$1(a,o.call(this,i)),s&&M$1(a,s.call(this,i)),a};}this.defaults={...this.defaults,...r};}),this}setOptions(e){return this.defaults={...this.defaults,...e},this}lexer(e,t){return w.lex(e,t??this.defaults)}parser(e,t){return P.parse(e,t??this.defaults)}parseMarkdown(e){return (n,r)=>{let s={...r},o={...this.defaults,...s},i=this.onError(!!o.silent,!!o.async);if(this.defaults.async===true&&s.async===false)return i(new Error("marked(): The async option was set to true by an extension. Remove async: false from the parse options object to return a Promise."));if(typeof n>"u"||n===null)return i(new Error("marked(): input parameter is undefined or null"));if(typeof n!="string")return i(new Error("marked(): input parameter is of type "+Object.prototype.toString.call(n)+", string expected"));if(o.hooks&&(o.hooks.options=o,o.hooks.block=e),o.async)return (async()=>{let a=o.hooks?await o.hooks.preprocess(n):n,u=await(o.hooks?await o.hooks.provideLexer(e):e?w.lex:w.lexInline)(a,o),d=o.hooks?await o.hooks.processAllTokens(u):u;o.walkTokens&&await Promise.all(this.walkTokens(d,o.walkTokens));let p=await(o.hooks?await o.hooks.provideParser(e):e?P.parse:P.parseInline)(d,o);return o.hooks?await o.hooks.postprocess(p):p})().catch(i);try{o.hooks&&(n=o.hooks.preprocess(n));let c=(o.hooks?o.hooks.provideLexer(e):e?w.lex:w.lexInline)(n,o);o.hooks&&(c=o.hooks.processAllTokens(c)),o.walkTokens&&this.walkTokens(c,o.walkTokens);let d=(o.hooks?o.hooks.provideParser(e):e?P.parse:P.parseInline)(c,o);return o.hooks&&(d=o.hooks.postprocess(d)),d}catch(a){return i(a)}}}onError(e,t){return n=>{if(n.message+=`
+Please report this to https://github.com/markedjs/marked.`,e){let r="<p>An error occurred:</p><pre>"+y(n.message+"",true)+"</pre>";return t?Promise.resolve(r):r}if(t)return Promise.reject(n);throw n}}};var v$1=new ne;function x$1(l,e){return v$1.parse(l,e)}x$1.options=x$1.setOptions=function(l){return v$1.setOptions(l),x$1.defaults=v$1.defaults,ue(x$1.defaults),x$1};x$1.getDefaults=G;x$1.defaults=S;function jt(...l){return v$1.use(...l),x$1.defaults=v$1.defaults,ue(x$1.defaults),x$1}x$1.use=jt;x$1.walkTokens=function(l,e){return v$1.walkTokens(l,e)};x$1.parseInline=v$1.parseInline;x$1.Parser=P;x$1.parser=P.parse;x$1.Renderer=I;x$1.TextRenderer=z;x$1.Lexer=w;x$1.lexer=w.lex;x$1.Tokenizer=_$1;x$1.Hooks=A;x$1.parse=x$1;x$1.options;x$1.setOptions;x$1.walkTokens;x$1.parseInline;P.parse;w.lex;
 
 var CODE_POINTS;
 (function (CODE_POINTS) {
@@ -52129,7 +52230,7 @@ function blocksToMarkdown(input, options = {}) {
 
 // \0rolldown/runtime.js
 var __commonJSMin = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod, mod.exports), cb = null), mod.exports);
-// \0@oxc-project+runtime@0.160.0/helpers/esm/typeof.js
+// \0@oxc-project+runtime@0.156.0/helpers/esm/typeof.js
 function _typeof(o) {
 	"@babel/helpers - typeof";
 	return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o) {
@@ -52138,23 +52239,23 @@ function _typeof(o) {
 		return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
 	}, _typeof(o);
 }
-// \0@oxc-project+runtime@0.160.0/helpers/esm/toPrimitive.js
-function toPrimitive(t, e) {
+// \0@oxc-project+runtime@0.156.0/helpers/esm/toPrimitive.js
+function toPrimitive(t, r) {
 	if ("object" != _typeof(t) || !t) return t;
-	var r;
-	if ("undefined" != typeof Symbol && void 0 !== (r = t[Symbol.toPrimitive])) {
-		var i = r.call(t, e);
+	var e = t[Symbol.toPrimitive];
+	if (void 0 !== e) {
+		var i = e.call(t, r);
 		if ("object" != _typeof(i)) return i;
 		throw new TypeError("@@toPrimitive must return a primitive value.");
 	}
-	return ("string" === e ? String : Number)(t);
+	return ("string" === r ? String : Number)(t);
 }
-// \0@oxc-project+runtime@0.160.0/helpers/esm/toPropertyKey.js
+// \0@oxc-project+runtime@0.156.0/helpers/esm/toPropertyKey.js
 function toPropertyKey(t) {
 	var i = toPrimitive(t, "string");
 	return "symbol" == _typeof(i) ? i : i + "";
 }
-// \0@oxc-project+runtime@0.160.0/helpers/esm/defineProperty.js
+// \0@oxc-project+runtime@0.156.0/helpers/esm/defineProperty.js
 function _defineProperty$4(e, r, t) {
 	return (r = toPropertyKey(r)) in e ? Object.defineProperty(e, r, {
 		value: t,
@@ -52258,12 +52359,6 @@ var elementOf = (value) => isXmlComponent(value) ? value.rootKey : void 0;
 */
 var EMPTY_OBJECT = Object.seal({});
 /**
-* Adds what a child wrote to an element's children, leaving it out when it is undefined.
-*/
-var addChild = (children, written) => {
-	if (written !== void 0) children.push(written);
-};
-/**
 * Base class for all XML components in WordprocessingML documents.
 *
 * XmlComponent provides the infrastructure for building XML element trees
@@ -52332,13 +52427,13 @@ var XmlComponent = class extends BaseXmlComponent {
 	prepForXml(context) {
 		var _children$;
 		context.stack.push(this);
-		const children = [];
-		for (const comp of this.root) {
-			const parts = isXmlComponent(comp) ? comp.writtenAs : void 0;
-			const written = parts ? parts.map((part) => part.prepForXml(context)) : isXmlComponent(comp) ? comp.prepForXml(context) : comp;
-			if (Array.isArray(written)) for (const item of written) addChild(children, item);
-			else addChild(children, written);
-		}
+		const children = this.root.flatMap((comp) => {
+			if (isXmlComponent(comp)) {
+				const parts = comp.writtenAs;
+				return parts ? parts.map((part) => part.prepForXml(context)) : comp.prepForXml(context);
+			}
+			return comp;
+		}).filter((comp) => comp !== void 0);
 		context.stack.pop();
 		return { [this.rootKey]: children.length ? children.length === 1 && ((_children$ = children[0]) === null || _children$ === void 0 ? void 0 : _children$._attr) ? children[0] : children : EMPTY_OBJECT };
 	}
@@ -52398,6 +52493,28 @@ var IgnoreIfEmptyXmlComponent = class extends XmlComponent {
 		return result && (typeof result[this.rootKey] !== "object" || Object.keys(result[this.rootKey]).length) ? result : void 0;
 	}
 };
+// \0@oxc-project+runtime@0.156.0/helpers/esm/objectSpread2.js
+function ownKeys(e, r) {
+	var t = Object.keys(e);
+	if (Object.getOwnPropertySymbols) {
+		var o = Object.getOwnPropertySymbols(e);
+		r && (o = o.filter(function(r) {
+			return Object.getOwnPropertyDescriptor(e, r).enumerable;
+		})), t.push.apply(t, o);
+	}
+	return t;
+}
+function _objectSpread2(e) {
+	for (var r = 1; r < arguments.length; r++) {
+		var t = null != arguments[r] ? arguments[r] : {};
+		r % 2 ? ownKeys(Object(t), true).forEach(function(r) {
+			_defineProperty$4(e, r, t[r]);
+		}) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function(r) {
+			Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r));
+		});
+	}
+	return e;
+}
 // src/file/xml-components/default-attributes.ts
 /**
 * XML attribute components for the docx library.
@@ -52452,13 +52569,12 @@ var XmlAttributeComponent = class extends BaseXmlComponent {
 	*/
 	prepForXml(_) {
 		const attrs = {};
-		for (const key of Object.keys(this.root)) {
-			const value = this.root[key];
+		Object.entries(this.root).forEach(([key, value]) => {
 			if (value !== void 0) {
 				const newKey = this.xmlKeys && this.xmlKeys[key] || key;
 				attrs[newKey] = value;
 			}
-		}
+		});
 		return { _attr: attrs };
 	}
 };
@@ -52499,18 +52615,7 @@ var NextAttributeComponent = class extends BaseXmlComponent {
 	* @returns Object with _attr key containing the attributes
 	*/
 	prepForXml(_) {
-		const attrs = {};
-		for (const { key, value } of Object.values(this.root)) {
-			if (value === void 0) continue;
-			if (key === "__proto__") Object.defineProperty(attrs, key, {
-				value,
-				enumerable: true,
-				writable: true,
-				configurable: true
-			});
-			else attrs[key] = value;
-		}
-		return { _attr: attrs };
+		return { _attr: Object.values(this.root).filter(({ value }) => value !== void 0).reduce((acc, { key, value }) => _objectSpread2(_objectSpread2({}, acc), {}, { [key]: value }), {}) };
 	}
 };
 // src/file/xml-components/attributes.ts
@@ -52567,50 +52672,28 @@ var Attributes = class extends XmlAttributeComponent {
 		});
 	}
 };
-// \0@oxc-project+runtime@0.160.0/helpers/esm/objectWithoutPropertiesLoose.js
+// \0@oxc-project+runtime@0.156.0/helpers/esm/objectWithoutPropertiesLoose.js
 function _objectWithoutPropertiesLoose(r, e) {
 	if (null == r) return {};
 	var t = {};
 	for (var n in r) if ({}.hasOwnProperty.call(r, n)) {
-		if (-1 !== e.indexOf(n)) continue;
+		if (e.includes(n)) continue;
 		t[n] = r[n];
 	}
 	return t;
 }
-// \0@oxc-project+runtime@0.160.0/helpers/esm/objectWithoutProperties.js
+// \0@oxc-project+runtime@0.156.0/helpers/esm/objectWithoutProperties.js
 function _objectWithoutProperties(e, t) {
 	if (null == e) return {};
 	var o, r, i = _objectWithoutPropertiesLoose(e, t);
 	if (Object.getOwnPropertySymbols) {
-		var n = Object.getOwnPropertySymbols(e);
-		for (r = 0; r < n.length; r++) o = n[r], -1 === t.indexOf(o) && {}.propertyIsEnumerable.call(e, o) && (i[o] = e[o]);
+		var s = Object.getOwnPropertySymbols(e);
+		for (r = 0; r < s.length; r++) o = s[r], t.includes(o) || {}.propertyIsEnumerable.call(e, o) && (i[o] = e[o]);
 	}
 	return i;
 }
-// \0@oxc-project+runtime@0.160.0/helpers/esm/objectSpread2.js
-function ownKeys(e, r) {
-	var t = Object.keys(e);
-	if (Object.getOwnPropertySymbols) {
-		var o = Object.getOwnPropertySymbols(e);
-		r && (o = o.filter(function(r) {
-			return Object.getOwnPropertyDescriptor(e, r).enumerable;
-		})), t.push.apply(t, o);
-	}
-	return t;
-}
-function _objectSpread2(e) {
-	for (var r = 1; r < arguments.length; r++) {
-		var t = null != arguments[r] ? arguments[r] : {};
-		r % 2 ? ownKeys(Object(t), true).forEach(function(r) {
-			_defineProperty$4(e, r, t[r]);
-		}) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function(r) {
-			Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r));
-		});
-	}
-	return e;
-}
 // src/util/xml/parse.ts
-var _excluded$6 = ["elements"];
+var _excluded$4 = ["elements"];
 var PREDEFINED_ENTITIES = /* @__PURE__ */ new Map([
 	["amp", "&"],
 	["lt", "<"],
@@ -52631,12 +52714,6 @@ var decodeEntities = (raw) => raw.indexOf("&") === -1 ? raw : raw.replace(ENTITY
 	if (!(codePoint > 0 && codePoint <= 1114111)) throw new Error(`Invalid XML: unknown entity "${reference}"`);
 	return String.fromCodePoint(codePoint);
 });
-/**
-* A tab or line break written as itself in an attribute's value, which XML parsers read as a space (XML 1.0 §3.3.3,
-* attribute-value normalization), "\r\n" as one (§2.11). One written as a character reference, such as `&#10;`, is kept,
-* as entities are decoded after.
-*/
-var ATTRIBUTE_WHITESPACE = /\r\n?|[\t\n]/g;
 var isWhitespace = (char) => char === " " || char === "\n" || char === "	" || char === "\r";
 var DECLARATION_ATTRIBUTE = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 var parseDeclarationAttributes = (body) => Object.fromEntries([...body.matchAll(DECLARATION_ATTRIBUTE)].map(([, name, doubleQuoted, singleQuoted]) => [name, doubleQuoted !== null && doubleQuoted !== void 0 ? doubleQuoted : singleQuoted]));
@@ -52746,7 +52823,7 @@ var parseXml = (text, { keepWhitespaceText = false } = {}) => {
 		});
 	}
 	if (open.length > 0) throw new Error(`Invalid XML: <${open[open.length - 1].name}> isn't closed`);
-	const { elements } = document, rest = _objectWithoutProperties(document, _excluded$6);
+	const { elements } = document, rest = _objectWithoutProperties(document, _excluded$4);
 	return elements === void 0 ? rest : _objectSpread2(_objectSpread2({}, rest), {}, { elements });
 };
 /**
@@ -52781,7 +52858,7 @@ var parseStartTag = (text, from, onElement) => {
 		if (quote !== "\"" && quote !== "'") throw new Error(`Invalid XML: value of ${attributeName} on <${name}> isn't quoted`);
 		const valueEnd = text.indexOf(quote, valueStart + 1);
 		if (valueEnd === -1) throw new Error(`Invalid XML: value of ${attributeName} on <${name}> isn't closed`);
-		if (!attributes.some(([existing]) => existing === attributeName)) attributes.push([attributeName, decodeEntities(text.slice(valueStart + 1, valueEnd).replace(ATTRIBUTE_WHITESPACE, " "))]);
+		if (!attributes.some(([existing]) => existing === attributeName)) attributes.push([attributeName, decodeEntities(text.slice(valueStart + 1, valueEnd))]);
 		position = valueEnd + 1;
 	}
 };
@@ -52793,87 +52870,60 @@ var ESCAPES = /* @__PURE__ */ new Map([
 	["<", "&lt;"],
 	[">", "&gt;"]
 ]);
-var escapeAll = (value) => value.replace(/[&"'<>\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, (char) => {
+var escapeAll = (value) => value.replace(/[&"'<>\x00-\x08\x0B\x0C\x0E-\x1F]/g, (char) => {
 	var _ESCAPES$get;
 	return (_ESCAPES$get = ESCAPES.get(char)) !== null && _ESCAPES$get !== void 0 ? _ESCAPES$get : "";
 });
-var ATTRIBUTE_ESCAPES = new Map([
-	...ESCAPES,
-	["	", "&#9;"],
-	["\n", "&#10;"],
-	["\r", "&#13;"]
-]);
-var escapeAttribute = (value) => value.replace(/[&"'<>\x00-\x1F\uFFFE\uFFFF]/g, (char) => {
-	var _ATTRIBUTE_ESCAPES$ge;
-	return (_ATTRIBUTE_ESCAPES$ge = ATTRIBUTE_ESCAPES.get(char)) !== null && _ATTRIBUTE_ESCAPES$ge !== void 0 ? _ATTRIBUTE_ESCAPES$ge : "";
-});
 /**
-* Writes an attribute's value, escaped, leaving values that aren't strings, such as numbers, as they are.
+* Escapes a value the way the xml package did, leaving values that aren't strings, such as numbers, as they are.
 */
-var writeAttributeValue = (value) => typeof value === "string" ? escapeAttribute(value) : String(value);
+var escapeValue = (value) => typeof value === "string" ? escapeAll(value) : value;
 /**
-* Writes text content, escaped, as the xml package did, writing nothing for undefined.
+* Works out an element's tag, attributes and content, as the xml package did, quirks and all, so that docx writes the
+* same XML byte for byte.
 */
-var writeText = (value) => value === void 0 ? "" : typeof value === "string" ? escapeAll(value) : String(value);
-/**
-* Writes an element as the xml package did, quirks and all, so that docx writes the same XML byte for byte. Its XML
-* is pushed onto `out` in pieces, which are joined once at the end, rather than built as a string for each element.
-*
-* @param data - The object to write, such as `{ "w:b": {} }`
-* @param indent - What to indent each level with, or an empty string to write one line
-* @param indents - The indentation of this element
-* @param isLast - Whether this is the last object written, which isn't followed by a line break
-* @param out - The pieces of XML written so far
-*/
-var write$1 = (data, indent, indents, isLast, out) => {
+var resolve = (data, indent, depth) => {
 	const name = Object.keys(data)[0];
 	const values = name === void 0 ? void 0 : data[name];
-	const start = out.length;
-	out.push("");
-	let attributes = "";
-	let length = 0;
+	const attributes = [];
+	const content = [];
 	const addAttributes = (attr) => {
-		for (const key of Object.keys(attr)) attributes += ` ${key}="${writeAttributeValue(attr[key])}"`;
+		for (const [key, value] of Object.entries(attr)) attributes.push(`${key}="${String(escapeValue(value))}"`);
 	};
 	if (typeof values === "object") {
 		if (values !== null) {
 			const { _attr: attr, _cdata: cdata } = values;
 			if (attr) addAttributes(attr);
-			if (cdata) {
-				out.push(`<![CDATA[${cdata.replace(/\]\]>/g, "]]]]><![CDATA[>")}]]>`);
-				length++;
-			}
+			if (cdata) content.push(`<![CDATA[${cdata.replace(/\]\]>/g, "]]]]><![CDATA[>")}]]>`);
 			if (Array.isArray(values)) {
 				let isStringContent = false;
-				const childIndents = indents + indent;
-				let lastStart = out.length;
-				length++;
+				content.push("");
 				for (const value of values) if (typeof value === "object") {
 					if (Object.keys(value)[0] === "_attr") addAttributes(value._attr);
-					else {
-						lastStart = out.length;
-						length++;
-						write$1(value, indent, childIndents, false, out);
-					}
+					else content.push(resolve(value, indent, depth + 1));
 				} else {
-					out.length = lastStart;
+					content.pop();
 					isStringContent = true;
-					out.push(writeText(value));
+					content.push(escapeValue(value));
 				}
-				if (!isStringContent) length++;
+				if (!isStringContent) content.push("");
 			}
 		}
-	} else {
-		out.push(writeText(values));
-		length++;
-	}
-	const open = indents + (name ? `<${name}` : "") + attributes + (length > 0 ? name ? ">" : "" : "/>") + (indent && length > 1 ? "\n" : "");
-	if (length === 0) {
-		out[start] = open + (indent ? "\n" : "");
-		return;
-	}
-	out[start] = open;
-	out.push((length > 1 ? indents : "") + (name ? `</${name}>` : "") + (indent && !isLast ? "\n" : ""));
+	} else content.push(escapeValue(values));
+	return {
+		name,
+		attributes,
+		content,
+		indents: depth > 1 ? indent.repeat(depth - 1) : ""
+	};
+};
+var format$1 = (element, indent, isLast) => {
+	if (typeof element !== "object") return String(element);
+	const { name, attributes, content, indents } = element;
+	const { length } = content;
+	const open = indents + (name ? `<${name}` : "") + (attributes.length > 0 ? ` ${attributes.join(" ")}` : "") + (length > 0 ? name ? ">" : "" : "/>") + (indent && length > 1 ? "\n" : "");
+	if (length === 0) return open + (indent ? "\n" : "");
+	return open + content.map((child) => child === void 0 ? "" : format$1(child, indent, false)).join("") + (length > 1 ? indents : "") + (name ? `</${name}>` : "") + (indent && !isLast ? "\n" : "");
 };
 /**
 * Writes the XML of an object from docx's `Formatter`, such as `{ "w:b": { _attr: { "w:val": false } } }`,
@@ -52885,10 +52935,9 @@ var write$1 = (data, indent, indents, isLast, out) => {
 */
 var stringifyXmlable = (input, { indent = "", declaration } = {}) => {
 	const items = Array.isArray(input) ? input : [input];
-	const standalone = (declaration === null || declaration === void 0 ? void 0 : declaration.standalone) ? ` standalone="${escapeAttribute(declaration.standalone)}"` : "";
-	const out = [declaration === void 0 ? "" : `<?xml version="1.0" encoding="${escapeAttribute(declaration.encoding || "UTF-8")}"${standalone}?>${indent ? "\n" : ""}`];
-	items.forEach((item, i) => write$1(item, indent, "", i === items.length - 1, out));
-	return out.join("");
+	const startDepth = indent ? 1 : 0;
+	const standalone = (declaration === null || declaration === void 0 ? void 0 : declaration.standalone) ? ` standalone="${escapeAll(declaration.standalone)}"` : "";
+	return (declaration === void 0 ? "" : `<?xml version="1.0" encoding="${escapeAll(declaration.encoding || "UTF-8")}"${standalone}?>${indent ? "\n" : ""}`) + items.map((item, i) => format$1(resolve(item, indent, startDepth), indent, i === items.length - 1)).join("");
 };
 // src/file/xml-components/imported-xml-component.ts
 /**
@@ -53162,7 +53211,7 @@ var unsignedDecimalNumber = (val) => {
 */
 var hexBinary = (val, length) => {
 	const expectedLength = length * 2;
-	if (typeof val !== "string" || !new RegExp(`^[0-9a-fA-F]{${expectedLength}}$`).test(val)) throw new Error(`Invalid hex value '${val}'. Expected ${expectedLength} digit hex value`);
+	if (val.length !== expectedLength || isNaN(Number(`0x${val}`))) throw new Error(`Invalid hex value '${val}'. Expected ${expectedLength} digit hex value`);
 	return val;
 };
 /**
@@ -53180,18 +53229,6 @@ var hexBinary = (val, length) => {
 * ```
 */
 var uCharHexNumber = (val) => hexBinary(val, 1);
-var UNIVERSAL_MEASURE_PATTERN = /^\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\s*(mm|cm|in|pt|pc|pi)$/;
-var PERCENTAGE_PATTERN = /^\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\s*%$/;
-var parseUniversalMeasure = (val) => {
-	const match = typeof val === "string" ? UNIVERSAL_MEASURE_PATTERN.exec(val) : null;
-	if (!match) throw new Error(`Invalid universal measure '${val}'. Expected a number followed by mm, cm, in, pt, pc or pi.`);
-	const amount = Number(match[1]);
-	if (!Number.isFinite(amount)) throw new Error(`Invalid universal measure '${val}'. Expected a finite number followed by mm, cm, in, pt, pc or pi.`);
-	return {
-		amount,
-		unit: match[2]
-	};
-};
 /**
 * Normalizes a universal measure value by parsing and reformatting.
 *
@@ -53208,8 +53245,9 @@ var parseUniversalMeasure = (val) => {
 * ```
 */
 var universalMeasureValue = (val) => {
-	const { amount, unit } = parseUniversalMeasure(val);
-	return `${amount}${unit}`;
+	const unit = val.slice(-2);
+	const amount = val.substring(0, val.length - 2);
+	return `${Number(amount)}${unit}`;
 };
 /**
 * Twips per unit for each universal measure suffix.
@@ -53242,10 +53280,11 @@ var TWIPS_PER_UNIT = {
 */
 var universalMeasureToTwips = (val) => {
 	if (typeof val === "number") return val;
-	const { amount, unit } = parseUniversalMeasure(val);
-	const twips = amount * TWIPS_PER_UNIT[unit];
-	if (!Number.isFinite(twips)) throw new Error(`Invalid universal measure '${val}'. Expected an amount small enough to be written in twips.`);
-	return twips;
+	const unit = val.slice(-2);
+	const amount = Number(val.substring(0, val.length - 2));
+	const twipsPerUnit = TWIPS_PER_UNIT[unit];
+	if (twipsPerUnit === void 0 || Number.isNaN(amount)) throw new Error(`Invalid universal measure '${val}'. Expected a number followed by mm, cm, in, pt, pc or pi.`);
+	return amount * twipsPerUnit;
 };
 /**
 * Validates and normalizes a positive universal measure value.
@@ -53357,11 +53396,8 @@ var twipsMeasureValue = (val) => typeof val === "string" ? positiveUniversalMeas
 * ```
 */
 var percentageValue = (val) => {
-	const match = typeof val === "string" ? PERCENTAGE_PATTERN.exec(val) : null;
-	if (!match) throw new Error(`Invalid percentage value '${val}'. Expected a number followed by %.`);
-	const amount = Number(match[1]);
-	if (!Number.isFinite(amount)) throw new Error(`Invalid percentage value '${val}'. Expected a finite number followed by %.`);
-	return `${amount}%`;
+	const percent = val.substring(0, val.length - 1);
+	return `${Number(percent)}%`;
 };
 /**
 * Validates a measurement value that can be expressed as a number, percentage, or universal measure.
@@ -54284,8 +54320,7 @@ var Border = class extends IgnoreIfEmptyXmlComponent {
 /**
 * Represents a thematic break (horizontal rule) in a WordprocessingML document.
 *
-* Creates a horizontal line across the paragraph using a bottom border. A paragraph has one `w:pBdr`, so the
-* paragraph's other borders are written in the same element, with the line in place of their bottom border.
+* Creates a horizontal line across the paragraph using a bottom border.
 *
 * Reference: http://officeopenxml.com/WPborders.php
 *
@@ -54293,12 +54328,7 @@ var Border = class extends IgnoreIfEmptyXmlComponent {
 * ```xml
 * <xsd:complexType name="CT_PBdr">
 *   <xsd:sequence>
-*     <xsd:element name="top" type="CT_Border" minOccurs="0"/>
-*     <xsd:element name="left" type="CT_Border" minOccurs="0"/>
 *     <xsd:element name="bottom" type="CT_Border" minOccurs="0"/>
-*     <xsd:element name="right" type="CT_Border" minOccurs="0"/>
-*     <xsd:element name="between" type="CT_Border" minOccurs="0"/>
-*     <xsd:element name="bar" type="CT_Border" minOccurs="0"/>
 *   </xsd:sequence>
 * </xsd:complexType>
 * ```
@@ -54311,18 +54341,16 @@ var Border = class extends IgnoreIfEmptyXmlComponent {
 * });
 * ```
 */
-var ThematicBreak = class extends Border {
-	/**
-	* @param borders - The paragraph's other borders. A `bottom` among them, as in a paragraph's `border`, gives way to
-	* the line
-	*/
-	constructor(borders = {}) {
-		super(_objectSpread2(_objectSpread2({}, borders), {}, { bottom: {
+var ThematicBreak = class extends XmlComponent {
+	constructor() {
+		super("w:pBdr");
+		const bottom = createBorderElement("w:bottom", {
 			color: "auto",
 			space: 1,
 			style: BorderStyle.SINGLE,
 			size: 6
-		} }));
+		});
+		this.root.push(bottom);
 	}
 };
 // src/file/paragraph/formatting/indent.ts
@@ -54998,13 +55026,13 @@ var bytesOfWords = (words) => {
 var rotateLeft = (word, bits) => word << bits | word >>> 32 - bits;
 var rotateRight = (word, bits) => word >>> bits | word << 32 - bits;
 var SHA1_INITIAL_HASH = [
-	0x67452301,
-	0xefcdab89,
-	0x98badcfe,
+	1732584193,
+	4023233417,
+	2562383102,
 	271733878,
-	0xc3d2e1f0
+	3285377520
 ];
-var SHA1_ROUND_CONSTANTS = Int32Array.of(0x5a827999, 0x6ed9eba1, 0x8f1bbcdc, 0xca62c1d6);
+var SHA1_ROUND_CONSTANTS = Int32Array.of(1518500249, 1859775393, 2400959708, 3395469782);
 var sha1Schedule = /* @__PURE__ */ new Int32Array(80);
 /** SHA-1 of bytes, as in FIPS 180-4 */
 var sha1 = (data) => {
@@ -55046,16 +55074,16 @@ var sha1 = (data) => {
 		h4
 	]);
 };
-var SHA256_ROUND_CONSTANTS = Int32Array.of(0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 961987163, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 310598401, 607225278, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0xfc19dc6, 604807628, 770255983, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x6ca6351, 338241895, 666307205, 773529912, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2);
+var SHA256_ROUND_CONSTANTS = Int32Array.of(1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221, 3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580, 3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, 2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037, 2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298);
 var SHA256_INITIAL_HASH = [
-	0x6a09e667,
-	0xbb67ae85,
-	0x3c6ef372,
-	0xa54ff53a,
-	0x510e527f,
-	0x9b05688c,
+	1779033703,
+	3144134277,
+	1013904242,
+	2773480762,
+	1359893119,
+	2600822924,
 	528734635,
-	0x5be0cd19
+	1541459225
 ];
 var sha256Schedule = /* @__PURE__ */ new Int32Array(64);
 /** SHA-256 of bytes, as in FIPS 180-4 */
@@ -55153,9 +55181,7 @@ var uniqueNumericIdCreator = (initial = 0) => {
 *
 * Abstract numbering definitions define the appearance and behavior of lists.
 *
-* @param highestTakenId - The highest id definitions already have, such as those of a numbering part made in Word. The
-* ids start after it
-* @returns A function that generates sequential IDs starting from 1, or from the one after `highestTakenId`
+* @returns A function that generates sequential IDs starting from 1
 *
 * @example
 * ```typescript
@@ -55163,7 +55189,7 @@ var uniqueNumericIdCreator = (initial = 0) => {
 * const id = idGen(); // Returns 1
 * ```
 */
-var abstractNumUniqueNumericIdGen = (highestTakenId = 0) => uniqueNumericIdCreator(highestTakenId);
+var abstractNumUniqueNumericIdGen = () => uniqueNumericIdCreator();
 /**
 * Creates a unique numeric ID generator for concrete numbering instances.
 *
@@ -55171,9 +55197,7 @@ var abstractNumUniqueNumericIdGen = (highestTakenId = 0) => uniqueNumericIdCreat
 * used to apply numbering to paragraphs. Initial value is 1 because ID 1 is
 * reserved for "default-bullet-numbering".
 *
-* @param highestTakenId - The highest id lists already have, such as those of a numbering part made in Word. The id
-* after it is then the one reserved for "default-bullet-numbering", and the ids start after that
-* @returns A function that generates sequential IDs starting from 2, or from two after `highestTakenId`
+* @returns A function that generates sequential IDs starting from 2
 *
 * @example
 * ```typescript
@@ -55181,7 +55205,7 @@ var abstractNumUniqueNumericIdGen = (highestTakenId = 0) => uniqueNumericIdCreat
 * const id = idGen(); // Returns 2 (1 is reserved)
 * ```
 */
-var concreteNumUniqueNumericIdGen = (highestTakenId = 0) => uniqueNumericIdCreator(highestTakenId + 1);
+var concreteNumUniqueNumericIdGen = () => uniqueNumericIdCreator(1);
 /**
 * Creates a unique numeric ID generator for document properties.
 *
@@ -55200,9 +55224,7 @@ var docPropertiesUniqueNumericIdGen = () => uniqueNumericIdCreator();
 * Drawing IDs (`wp:docPr` and `wps:cNvPr`) must be unique within a document,
 * and Word reports unreadable content when two drawings share one. A drawing
 * is created before it belongs to a document, so all drawings draw from this
-* one counter rather than a generator per instance. The Packer numbers the
-* drawings of each document again from 1, so the ids it writes don't depend on
-* the drawings made before the document.
+* one counter rather than a generator per instance.
 *
 * @returns A number no earlier call has returned
 *
@@ -55817,7 +55839,6 @@ var createUnderline = (underlineType = UnderlineType.SINGLE, color) => createCol
 */
 var RunProperties = class extends IgnoreIfEmptyXmlComponent {
 	constructor(options) {
-		var _options$boldComplexS, _options$italicsCompl;
 		super("w:rPr");
 		if (!options) return;
 		if (options.style) this.push(new StringValueElement("w:rStyle", options.style));
@@ -55827,11 +55848,15 @@ var RunProperties = class extends IgnoreIfEmptyXmlComponent {
 			else this.push(createRunFonts(options.font));
 		}
 		if (options.bold !== void 0) this.push(new OnOffElement("w:b", options.bold));
-		const boldComplexScript = (_options$boldComplexS = options.boldComplexScript) !== null && _options$boldComplexS !== void 0 ? _options$boldComplexS : options.bold;
-		if (boldComplexScript !== void 0) this.push(new OnOffElement("w:bCs", boldComplexScript));
+		if (options.boldComplexScript === void 0 && options.bold !== void 0 || options.boldComplexScript) {
+			var _options$boldComplexS;
+			this.push(new OnOffElement("w:bCs", (_options$boldComplexS = options.boldComplexScript) !== null && _options$boldComplexS !== void 0 ? _options$boldComplexS : options.bold));
+		}
 		if (options.italics !== void 0) this.push(new OnOffElement("w:i", options.italics));
-		const italicsComplexScript = (_options$italicsCompl = options.italicsComplexScript) !== null && _options$italicsCompl !== void 0 ? _options$italicsCompl : options.italics;
-		if (italicsComplexScript !== void 0) this.push(new OnOffElement("w:iCs", italicsComplexScript));
+		if (options.italicsComplexScript === void 0 && options.italics !== void 0 || options.italicsComplexScript) {
+			var _options$italicsCompl;
+			this.push(new OnOffElement("w:iCs", (_options$italicsCompl = options.italicsComplexScript) !== null && _options$italicsCompl !== void 0 ? _options$italicsCompl : options.italics));
+		}
 		if (options.smallCaps !== void 0) this.push(new OnOffElement("w:smallCaps", options.smallCaps));
 		else if (options.allCaps !== void 0) this.push(new OnOffElement("w:caps", options.allCaps));
 		if (options.strike !== void 0) this.push(new OnOffElement("w:strike", options.strike));
@@ -55869,28 +55894,11 @@ var RunProperties = class extends IgnoreIfEmptyXmlComponent {
 		this.root.push(item);
 	}
 };
-/**
-* Represents the run properties of a paragraph mark (rPr inside pPr).
-*
-* They format the paragraph mark, and can mark it as inserted or deleted.
-*
-* ## XSD Schema
-* ```xml
-* <xsd:complexType name="CT_ParaRPr">
-*   <xsd:sequence>
-*     <xsd:group ref="EG_ParaRPrTrackChanges" minOccurs="0"/>
-*     <xsd:group ref="EG_RPrBase" minOccurs="0" maxOccurs="unbounded"/>
-*     <xsd:element name="rPrChange" type="CT_ParaRPrChange" minOccurs="0"/>
-*   </xsd:sequence>
-* </xsd:complexType>
-* ```
-*
-* The EG_ParaRPrTrackChanges group holds ins, del, moveFrom and moveTo.
-*/
 var ParagraphRunProperties = class extends RunProperties {
 	constructor(options) {
 		super(options);
-		this.root.unshift(...(options === null || options === void 0 ? void 0 : options.insertion) ? [new InsertionTrackChange(options.insertion)] : [], ...(options === null || options === void 0 ? void 0 : options.deletion) ? [new DeletionTrackChange(options.deletion)] : []);
+		if (options === null || options === void 0 ? void 0 : options.insertion) this.push(new InsertionTrackChange(options.insertion));
+		if (options === null || options === void 0 ? void 0 : options.deletion) this.push(new DeletionTrackChange(options.deletion));
 	}
 };
 /**
@@ -55947,22 +55955,6 @@ var Text = class extends XmlComponent {
 			this.root.push(options.text);
 		}
 	}
-};
-var LINE_ENDING = /\r\n?|[\n\v]/;
-/**
-* Writes a string as text with a `<w:br/>` at each line ending in it, \r\n, \r, \n or \v.
-*
-* Word shows a line ending written in `<w:t>` as a space, so a string of several lines would be written on one. Each
-* line is written with `write`, and a line that is empty, such as between two line endings, writes no text, only its
-* break. A string with no line ending in it is written as one text, even when empty.
-*
-* @param text - The string to write
-* @param write - Writes a line of the string, such as in a `<w:t>` or a `<w:delText>`
-* @returns The text and breaks, in order
-*/
-var textWithBreaks = (text, write) => {
-	const lines = text.split(LINE_ENDING);
-	return lines.length === 1 ? [write(text)] : lines.flatMap((line, index) => [...index > 0 ? [createBreak()] : [], ...line === "" ? [] : [write(line)]]);
 };
 // src/file/paragraph/run/run.ts
 /**
@@ -56078,15 +56070,12 @@ var Run = class Run extends XmlComponent {
 					this.following = [...parts.map((part) => runOf([part])), ...rest.length > 0 ? [runOf(rest)] : []];
 					break;
 				}
-				this.pushText(child);
+				this.root.push(new Text(child));
 				continue;
 			}
 			this.root.push(child);
 		}
-		else if (options.text !== void 0) this.pushText(options.text);
-	}
-	pushText(text) {
-		for (const component of textWithBreaks(text, (line) => new Text(line))) this.root.push(component);
+		else if (options.text !== void 0) this.root.push(new Text(options.text));
 	}
 	get writtenAs() {
 		return this.following.length > 0 ? [this, ...this.following.flatMap((run) => {
@@ -57407,14 +57396,22 @@ var PicLocksAttributes = class extends XmlAttributeComponent {
 	constructor(..._args) {
 		super(..._args);
 		_defineProperty$4(this, "xmlKeys", {
-			noRot: "noRot",
 			noChangeAspect: "noChangeAspect",
-			noChangeArrowheads: "noChangeArrowheads",
-			noCrop: "noCrop"
+			noChangeArrowheads: "noChangeArrowheads"
 		});
 	}
 };
 // src/file/drawing/inline/graphic/graphic-data/pic/non-visual-pic-properties/child-non-visual-pic-properties/pic-locks/pic-locks.ts
+/**
+* Picture locks module.
+*
+* This module provides locking settings for pictures that control
+* which operations are allowed on the picture element.
+*
+* Reference: http://officeopenxml.com/drwPic.php
+*
+* @module
+*/
 /**
 * Represents picture locking properties in DrawingML.
 *
@@ -57444,26 +57441,31 @@ var PicLocksAttributes = class extends XmlAttributeComponent {
 * </xsd:complexType>
 * ```
 *
-* Word for Mac honours `noRot` and `noCrop` here. It ignores `noSelect`, `noMove` and `noResize`, which it reads from
-* `a:graphicFrameLocks` instead, and reads the "Lock aspect ratio" setting from there too.
-*
 * @example
 * ```typescript
-* const locks = new PicLocks({ rotation: true });
+* const locks = new PicLocks();
 * ```
 */
 var PicLocks = class extends XmlComponent {
-	constructor({ aspectRatio = true, rotation, cropping } = {}) {
+	constructor() {
 		super("a:picLocks");
 		this.root.push(new PicLocksAttributes({
-			noRot: rotation ? 1 : void 0,
-			noChangeAspect: aspectRatio ? 1 : void 0,
-			noChangeArrowheads: 1,
-			noCrop: cropping ? 1 : void 0
+			noChangeAspect: 1,
+			noChangeArrowheads: 1
 		}));
 	}
 };
 // src/file/drawing/inline/graphic/graphic-data/pic/non-visual-pic-properties/child-non-visual-pic-properties/child-non-visual-pic-properties.ts
+/**
+* Child non-visual picture properties module.
+*
+* This module provides picture-specific non-visual properties including
+* locking settings that control operations on the picture.
+*
+* Reference: http://officeopenxml.com/drwPic.php
+*
+* @module
+*/
 /**
 * Represents non-visual picture drawing properties.
 *
@@ -57490,9 +57492,9 @@ var PicLocks = class extends XmlComponent {
 * ```
 */
 var ChildNonVisualProperties = class extends XmlComponent {
-	constructor(locks) {
+	constructor() {
 		super("pic:cNvPicPr");
-		this.root.push(new PicLocks(locks));
+		this.root.push(new PicLocks());
 	}
 };
 // src/file/drawing/inline/graphic/graphic-data/pic/non-visual-pic-properties/non-visual-properties/non-visual-properties-attributes.ts
@@ -57584,6 +57586,16 @@ var NonVisualProperties = class extends XmlComponent {
 };
 // src/file/drawing/inline/graphic/graphic-data/pic/non-visual-pic-properties/non-visual-pic-properties.ts
 /**
+* Non-visual picture properties module.
+*
+* This module provides metadata and locking settings for pictures
+* that don't affect their visual appearance.
+*
+* Reference: http://officeopenxml.com/drwPic.php
+*
+* @module
+*/
+/**
 * Represents non-visual picture properties.
 *
 * This element specifies non-visual properties for a picture. These properties
@@ -57608,10 +57620,10 @@ var NonVisualProperties = class extends XmlComponent {
 * ```
 */
 var NonVisualPicProperties = class extends XmlComponent {
-	constructor(locks) {
+	constructor() {
 		super("pic:nvPicPr");
 		this.root.push(new NonVisualProperties());
-		this.root.push(new ChildNonVisualProperties(locks));
+		this.root.push(new ChildNonVisualProperties());
 	}
 };
 // src/file/drawing/inline/graphic/graphic-data/pic/pic-attributes.ts
@@ -57665,10 +57677,10 @@ var PicAttributes = class extends XmlAttributeComponent {
 * ```
 */
 var Pic = class extends XmlComponent {
-	constructor({ mediaData, transform, outline, solidFill, crop, locks }) {
+	constructor({ mediaData, transform, outline, solidFill, crop }) {
 		super("pic:pic");
 		this.root.push(new PicAttributes({ xmlns: "http://schemas.openxmlformats.org/drawingml/2006/picture" }));
-		this.root.push(new NonVisualPicProperties(locks));
+		this.root.push(new NonVisualPicProperties());
 		this.root.push(new BlipFill(mediaData, crop));
 		this.root.push(new ShapeProperties({
 			element: "pic",
@@ -57771,7 +57783,7 @@ var createWpgGroup = (options) => new BuilderElement({
 * ```
 */
 var GraphicData = class extends XmlComponent {
-	constructor({ mediaData, transform, outline, solidFill, crop, locks }) {
+	constructor({ mediaData, transform, outline, solidFill, crop }) {
 		super("a:graphicData");
 		if (mediaData.type === "graphic") {
 			this.root.push(new GraphicDataAttributes({ uri: mediaData.uri }));
@@ -57810,8 +57822,7 @@ var GraphicData = class extends XmlComponent {
 				transform,
 				outline,
 				solidFill,
-				crop,
-				locks
+				crop
 			});
 			this.root.push(pic);
 		}
@@ -57855,7 +57866,7 @@ var GraphicAttributes = class extends XmlAttributeComponent {
 * ```
 */
 var Graphic = class extends XmlComponent {
-	constructor({ mediaData, transform, outline, solidFill, crop, locks }) {
+	constructor({ mediaData, transform, outline, solidFill, crop }) {
 		super("a:graphic");
 		_defineProperty$4(this, "data", void 0);
 		this.root.push(new GraphicAttributes({ a: "http://schemas.openxmlformats.org/drawingml/2006/main" }));
@@ -57864,8 +57875,7 @@ var Graphic = class extends XmlComponent {
 			transform,
 			outline,
 			solidFill,
-			crop,
-			locks
+			crop
 		});
 		this.root.push(this.data);
 	}
@@ -58306,8 +58316,7 @@ var createDecorativeExtensionList = (declareNamespace) => new BuilderElement({
 	})]
 });
 /**
-* A link from a drawing to a web address or bookmark: the `a:hlinkClick` element, and the relationship that holds the
-* target.
+* A link from a drawing to a web address: the `a:hlinkClick` element, and the relationship that holds the address.
 *
 * The relationship is added to the part the drawing is written in (the document, a header or a footer) when it is written.
 */
@@ -58325,7 +58334,7 @@ var DrawingLink = class {
 		const relationships = context.viewWrapper.Relationships;
 		if (this.addedTo.has(relationships)) return;
 		this.addedTo.add(relationships);
-		relationships.addRelationship(this.linkId, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", this.link, this.link.startsWith("#") ? void 0 : TargetModeType.EXTERNAL);
+		relationships.addRelationship(this.linkId, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", this.link, TargetModeType.EXTERNAL);
 	}
 };
 // src/file/drawing/doc-properties/doc-properties.ts
@@ -58487,7 +58496,7 @@ var createEffectExtent = ({ top, right, bottom, left }) => new BuilderElement({
 *
 * Reference: [MS-OI29500] Part 1 Section 20.1.10.42, ST_PositiveCoordinate
 */
-var MAX_EXTENT = 0x7fffffff;
+var MAX_EXTENT = 2147483647;
 var EMUS_PER_PIXEL$1 = 9525;
 var checkExtent = (dimension, value) => {
 	if (value !== void 0 && value > MAX_EXTENT) throw new Error(`Invalid drawing ${dimension} ${value} EMUs (${Math.round(value / EMUS_PER_PIXEL$1)} pixels). Word won't open a drawing with a ${dimension} over ${MAX_EXTENT} EMUs (${Math.floor(MAX_EXTENT / EMUS_PER_PIXEL$1)} pixels). Sizes such as an ImageRun's transformation are in pixels, not EMUs`);
@@ -58545,9 +58554,7 @@ var GraphicFrameLockAttributes = class extends XmlAttributeComponent {
 		super(..._args);
 		_defineProperty$4(this, "xmlKeys", {
 			xmlns: "xmlns:a",
-			noSelect: "noSelect",
-			noChangeAspect: "noChangeAspect",
-			noResize: "noResize"
+			noChangeAspect: "noChangeAspect"
 		});
 	}
 };
@@ -58576,22 +58583,17 @@ var GraphicFrameLockAttributes = class extends XmlAttributeComponent {
 * </xsd:complexType>
 * ```
 *
-* Word for Mac honours `noSelect`, `noResize` and `noChangeAspect` here, for inline and floating pictures. It ignores
-* `noMove`.
-*
 * @example
 * ```typescript
-* const locks = new GraphicFrameLocks({ aspectRatio: true, selection: true });
+* const locks = new GraphicFrameLocks();
 * ```
 */
 var GraphicFrameLocks = class extends XmlComponent {
-	constructor({ selection, aspectRatio, size }) {
+	constructor() {
 		super("a:graphicFrameLocks");
 		this.root.push(new GraphicFrameLockAttributes({
 			xmlns: "http://schemas.openxmlformats.org/drawingml/2006/main",
-			noSelect: selection ? 1 : void 0,
-			noChangeAspect: aspectRatio ? 1 : void 0,
-			noResize: size ? 1 : void 0
+			noChangeAspect: 1
 		}));
 	}
 };
@@ -58615,15 +58617,11 @@ var GraphicFrameLocks = class extends XmlComponent {
 * </xsd:complexType>
 * ```
 *
-* @param locks - What Word stops a person doing to the drawing. Its aspect ratio is locked unless `aspectRatio` is `false`
+* @param lockAspectRatio - Whether Word keeps the drawing's aspect ratio when it is resized
 */
-var createGraphicFrameProperties = ({ aspectRatio = true, selection, size } = {}) => new BuilderElement({
+var createGraphicFrameProperties = (lockAspectRatio = true) => new BuilderElement({
 	name: "wp:cNvGraphicFramePr",
-	children: aspectRatio || selection || size ? [new GraphicFrameLocks({
-		selection,
-		aspectRatio,
-		size
-	})] : []
+	children: lockAspectRatio ? [new GraphicFrameLocks()] : []
 });
 // src/file/drawing/anchor/anchor-attributes.ts
 /**
@@ -58753,19 +58751,18 @@ var Anchor$1 = class Anchor extends XmlComponent {
 			link: drawingOptions.link,
 			decorative: drawingOptions.decorative
 		}));
-		this.root.push(createGraphicFrameProperties(mediaData.type === "graphic" ? { aspectRatio: mediaData.lockAspectRatio } : drawingOptions.locks));
+		this.root.push(createGraphicFrameProperties(mediaData.type !== "graphic" || mediaData.lockAspectRatio !== false));
 		this.root.push(new Graphic({
 			mediaData,
 			transform,
 			outline: drawingOptions.outline,
 			solidFill: drawingOptions.solidFill,
-			crop: drawingOptions.crop,
-			locks: drawingOptions.locks
+			crop: drawingOptions.crop
 		}));
 	}
 };
 // src/file/drawing/inline/inline.ts
-var createInline = ({ mediaData, transform, docProperties, outline, solidFill, crop, effectExtent, locks, link, decorative }) => {
+var createInline = ({ mediaData, transform, docProperties, outline, solidFill, crop, effectExtent, link, decorative }) => {
 	var _outline$width, _outline$width2, _outline$width3, _outline$width4;
 	return new BuilderElement({
 		name: "wp:inline",
@@ -58807,14 +58804,13 @@ var createInline = ({ mediaData, transform, docProperties, outline, solidFill, c
 				link,
 				decorative
 			}),
-			createGraphicFrameProperties(mediaData.type === "graphic" ? { aspectRatio: mediaData.lockAspectRatio } : locks),
+			createGraphicFrameProperties(mediaData.type !== "graphic" || mediaData.lockAspectRatio !== false),
 			new Graphic({
 				mediaData,
 				transform,
 				outline,
 				solidFill,
-				crop,
-				locks
+				crop
 			})
 		]
 	});
@@ -58849,7 +58845,6 @@ var Drawing = class extends XmlComponent {
 			solidFill: drawingOptions.solidFill,
 			crop: drawingOptions.crop,
 			effectExtent: drawingOptions.effectExtent,
-			locks: drawingOptions.locks,
 			link: drawingOptions.link,
 			decorative: drawingOptions.decorative
 		}));
@@ -58986,7 +58981,6 @@ var ImageRun = class extends XmlComponent {
 			outline: options.outline,
 			solidFill: options.solidFill,
 			crop: options.crop,
-			locks: options.locks,
 			link: options.link,
 			decorative: options.decorative
 		});
@@ -59525,7 +59519,7 @@ var TEXT_CONTAINERS = /* @__PURE__ */ new Set([
 /** The text an element in a run stands for, such as `\t` for a tab. A page or column break isn't text */
 var textOfRunContent = (element) => {
 	switch (nameOf$4(element)) {
-		case "w:t": return childrenOf$1(element).filter((child) => typeof child === "string").join("").replace(/\r\n?/g, "\n");
+		case "w:t": return childrenOf$1(element).filter((child) => typeof child === "string").join("");
 		case "w:tab": return "	";
 		case "w:br": return [void 0, "textWrapping"].includes(attributeOf(element, "w:type")) ? "\n" : "";
 		case "w:cr": return "\n";
@@ -59673,7 +59667,7 @@ var titleRunsOf = (title, properties) => {
 	const text = properties.preserveTabInEntries ? title : title.replace(/\t/g, " ");
 	return (properties.preserveNewLineInEntries ? text.split("\n") : [text.replace(/\n/g, " ")]).map((line, index) => new TextRun({
 		break: index > 0 ? 1 : void 0,
-		children: line.split("	").flatMap((part, partIndex) => [...partIndex > 0 ? [new Tab()] : [], ...part === "" ? [] : [new Text(part)]])
+		children: line.split("	").flatMap((part, partIndex) => [...partIndex > 0 ? [new Tab()] : [], ...part === "" ? [] : [part]])
 	}));
 };
 /**
@@ -59763,32 +59757,20 @@ var fillTablesOfContents = (body, context, bookmarkIds, listNumbersOf) => {
 	if (tables.length === 0) return;
 	const styles = stylesOf(context);
 	const followBookmarks = tables.some(([, { properties }]) => Boolean(properties.entriesFromBookmark));
-	const paragraphs = paragraphDetailsOf(blocks.filter((block) => nameOf$4(block) === "w:p"), followBookmarks);
-	const takenNames = new Set(bookmarkMarksOf(body).flatMap((mark) => mark.start ? [mark.name] : []));
-	let place = 0;
-	const nextName = () => {
-		do
-			place++;
-		while (takenNames.has(`_Toc${place}`));
-		return `_Toc${place}`;
-	};
-	const headings = paragraphs.map((paragraph) => ({
+	const headings = paragraphDetailsOf(blocks.filter((block) => nameOf$4(block) === "w:p"), followBookmarks).map((paragraph) => ({
 		paragraph,
 		levels: tables.map(([, { properties }]) => levelIn(properties, paragraph, styles))
-	})).filter(({ levels }) => levels.some((level) => level !== void 0)).map((heading, index) => _objectSpread2(_objectSpread2({}, heading), {}, {
-		id: bookmarkIds.get(index),
-		name: nextName()
-	}));
-	for (const { paragraph, id, name } of headings) bookmark(paragraph.element, name, id, context);
+	})).filter(({ levels }) => levels.some((level) => level !== void 0)).map((heading, index) => _objectSpread2(_objectSpread2({}, heading), {}, { id: bookmarkIds.get(index) }));
+	for (const { paragraph, id } of headings) bookmark(paragraph.element, `_Toc${id}`, id, context);
 	const listNumbers = headings.length > 0 ? listNumbersOf === null || listNumbersOf === void 0 ? void 0 : listNumbersOf(body) : void 0;
 	tables.forEach(([table, options], index) => {
-		const entries = headings.flatMap(({ paragraph, levels, name }) => {
+		const entries = headings.flatMap(({ paragraph, levels, id }) => {
 			const level = levels[index];
-			const listNumber = listNumbers === null || listNumbers === void 0 ? void 0 : listNumbers.get(name);
+			const listNumber = listNumbers === null || listNumbers === void 0 ? void 0 : listNumbers.get(`_Toc${id}`);
 			return level === void 0 ? [] : [_objectSpread2({
 				title: paragraph.text,
 				level,
-				bookmark: name
+				bookmark: `_Toc${id}`
 			}, listNumber ? { listNumber } : {})];
 		});
 		if (entries.length === 0) return;
@@ -59997,12 +59979,7 @@ var FORMATTED = {
 	},
 	setSimpleFieldResult: (element, text) => {
 		const content = element["w:fldSimple"];
-		const children = Array.isArray(content) ? content : [content];
-		const attributes = children.filter((child) => typeof child === "object" && child !== null && "_attr" in child);
-		const run = children.find((child) => nameOf$3(child) === "w:r");
-		const runContent = run === null || run === void 0 ? void 0 : run["w:r"];
-		const properties = Array.isArray(runContent) ? runContent.filter((child) => nameOf$3(child) === "w:rPr") : [];
-		element["w:fldSimple"] = [...attributes, { "w:r": [...properties, textElement(text)] }];
+		element["w:fldSimple"] = [...(Array.isArray(content) ? content : [content]).filter((child) => typeof child === "object" && child !== null && "_attr" in child), { "w:r": [textElement(text)] }];
 	}
 };
 /** The estimate of each document's pages, and the numbers of pages its headers and footers show, once its body is written */
@@ -60631,6 +60608,33 @@ var PageBreak = class extends Run {
 		this.root.push(new Break(BreakType.PAGE));
 	}
 };
+/**
+* Represents a page break before setting for paragraph properties.
+*
+* When applied to a paragraph, ensures the paragraph begins on a new page.
+*
+* Reference: http://officeopenxml.com/WPparagraphProperties.php
+*
+* ## XSD Schema
+* ```xml
+* <xsd:complexType name="CT_OnOff">
+*   <xsd:attribute name="val" type="s:ST_OnOff" use="optional"/>
+* </xsd:complexType>
+* ```
+*
+* @example
+* ```typescript
+* new Paragraph({
+*   pageBreakBefore: true,
+*   children: [new TextRun("This text starts on a new page")],
+* });
+* ```
+*/
+var PageBreakBefore = class extends XmlComponent {
+	constructor() {
+		super("w:pageBreakBefore");
+	}
+};
 // src/file/paragraph/formatting/spacing.ts
 /**
 * Paragraph spacing module for WordprocessingML documents.
@@ -60984,6 +60988,189 @@ var FileChild = class extends XmlComponent {
 		);
 	}
 };
+// src/file/paragraph/links/hyperlink-attributes.ts
+/**
+* Hyperlink attributes module for WordprocessingML documents.
+*
+* This module provides attribute components for hyperlink elements.
+*
+* Reference: http://officeopenxml.com/WPhyperlink.php
+*
+* @module
+*/
+/**
+* Attributes for the hyperlink element.
+*
+* ## XSD Schema
+* ```xml
+* <xsd:complexType name="CT_Hyperlink">
+*   <xsd:group ref="EG_PContent" minOccurs="0" maxOccurs="unbounded"/>
+*   <xsd:attribute name="tgtFrame" type="s:ST_String" use="optional"/>
+*   <xsd:attribute name="tooltip" type="s:ST_String" use="optional"/>
+*   <xsd:attribute name="docLocation" type="s:ST_String" use="optional"/>
+*   <xsd:attribute name="history" type="s:ST_OnOff" use="optional"/>
+*   <xsd:attribute name="anchor" type="s:ST_String" use="optional"/>
+*   <xsd:attribute ref="r:id"/>
+* </xsd:complexType>
+* ```
+*/
+var HyperlinkAttributes = class extends XmlAttributeComponent {
+	constructor(..._args) {
+		super(..._args);
+		_defineProperty$4(this, "xmlKeys", {
+			id: "r:id",
+			history: "w:history",
+			anchor: "w:anchor"
+		});
+	}
+};
+/**
+* Represents a concrete hyperlink in a WordprocessingML document.
+*
+* This class is the low-level implementation of hyperlinks used internally.
+* Use InternalHyperlink or ExternalHyperlink for creating hyperlinks in documents.
+*
+* Reference: http://officeopenxml.com/WPhyperlink.php
+*
+* ## XSD Schema
+* ```xml
+* <xsd:element name="hyperlink" type="CT_Hyperlink"/>
+*
+* <xsd:complexType name="CT_Hyperlink">
+*   <xsd:group ref="EG_PContent" minOccurs="0" maxOccurs="unbounded"/>
+*   <xsd:attribute name="tgtFrame" type="s:ST_String" use="optional"/>
+*   <xsd:attribute name="tooltip" type="s:ST_String" use="optional"/>
+*   <xsd:attribute name="docLocation" type="s:ST_String" use="optional"/>
+*   <xsd:attribute name="history" type="s:ST_OnOff" use="optional"/>
+*   <xsd:attribute name="anchor" type="s:ST_String" use="optional"/>
+*   <xsd:attribute ref="r:id"/>
+* </xsd:complexType>
+* ```
+*/
+var ConcreteHyperlink = class extends XmlComponent {
+	/**
+	* @param children - Inline content of the hyperlink
+	* @param relationshipId - Id of the external relationship, without the rId prefix
+	* @param anchor - Bookmark name or external URL fragment
+	* @param externalLink - The full address of an external hyperlink, so the relationship id is kept alongside its anchor
+	*/
+	constructor(children, relationshipId, anchor, externalLink) {
+		super("w:hyperlink");
+		_defineProperty$4(this, "linkId", void 0);
+		_defineProperty$4(this, "drawingLink", void 0);
+		this.linkId = relationshipId;
+		this.drawingLink = anchor && externalLink !== void 0 ? new DrawingLink(externalLink) : void 0;
+		const attributes = new HyperlinkAttributes({
+			history: 1,
+			anchor: anchor ? anchor : void 0,
+			id: !anchor || externalLink !== void 0 ? `rId${this.linkId}` : void 0
+		});
+		this.root.push(attributes);
+		children.forEach((child) => {
+			this.root.push(child);
+		});
+	}
+	/**
+	* Creates the `a:hlinkClick` of a picture in the hyperlink, which links to the same address.
+	*
+	* The hyperlink decides which relationship its pictures use, rather than the pictures reading `linkId`, because only it
+	* knows whether that relationship has lost the fragment to `w:anchor`. The picture's relationship is added as the
+	* picture is written, through the context's relationships, so it lands in the part the picture is in, both when
+	* packing and when patching.
+	*
+	* @param context - The context the picture is written in, whose relationships get the picture's link if it has its own
+	* @param declareNamespace - Declares the DrawingML namespace, for elements outside `a:graphic` such as `wp:docPr`
+	*/
+	createDrawingClick(context, declareNamespace) {
+		if (!this.drawingLink) return createHyperlinkClick(this.linkId, declareNamespace);
+		this.drawingLink.addRelationship(context);
+		return this.drawingLink.createClick(declareNamespace);
+	}
+};
+/**
+* Represents an internal hyperlink to a bookmark within the document.
+*
+* Internal hyperlinks use the anchor attribute to reference a bookmark by name.
+* The bookmark must exist in the document for the hyperlink to function.
+*
+* Reference: http://officeopenxml.com/WPhyperlink.php
+*
+* @publicApi
+*
+* ## XSD Schema
+* ```xml
+* <xsd:element name="hyperlink" type="CT_Hyperlink"/>
+*
+* <xsd:complexType name="CT_Hyperlink">
+*   <xsd:group ref="EG_PContent" minOccurs="0" maxOccurs="unbounded"/>
+*   <xsd:attribute name="anchor" type="s:ST_String" use="optional"/>
+*   <xsd:attribute name="history" type="s:ST_OnOff" use="optional"/>
+* </xsd:complexType>
+* ```
+*
+* @example
+* ```typescript
+* // Create a bookmark
+* new Bookmark({
+*   id: "section1",
+*   children: [new TextRun("Section 1")],
+* });
+*
+* // Link to the bookmark
+* new InternalHyperlink({
+*   children: [new TextRun({ text: "Go to Section 1", style: "Hyperlink" })],
+*   anchor: "section1",
+* });
+* ```
+*/
+var InternalHyperlink = class extends ConcreteHyperlink {
+	constructor(options) {
+		super(options.children, uniqueId(), options.anchor);
+	}
+};
+/**
+* Represents an external hyperlink to a URL outside the document.
+*
+* External hyperlinks create a relationship to an external resource (URL).
+* The relationship is created during document preparation and the hyperlink
+* is converted to a ConcreteHyperlink with the relationship ID.
+* URL fragments of at most 255 UTF-16 units are written as anchors, preserving any additional # characters.
+* Longer fragments stay in the original relationship URI to avoid exceeding Word's anchor limit;
+* those links retain the existing limitations for fragments with multiple # characters.
+* Word appends the anchor to the relationship target as described in MS-OI29500 §17.16.22:
+* https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/df06e423-11a6-4a36-bfb3-82139e531781
+*
+* Reference: http://officeopenxml.com/WPhyperlink.php
+*
+* @publicApi
+*
+* ## XSD Schema
+* ```xml
+* <xsd:element name="hyperlink" type="CT_Hyperlink"/>
+*
+* <xsd:complexType name="CT_Hyperlink">
+*   <xsd:group ref="EG_PContent" minOccurs="0" maxOccurs="unbounded"/>
+*   <xsd:attribute ref="r:id"/>
+*   <xsd:attribute name="history" type="s:ST_OnOff" use="optional"/>
+*   <xsd:attribute name="anchor" type="s:ST_String" use="optional"/>
+* </xsd:complexType>
+* ```
+*
+* @example
+* ```typescript
+* new ExternalHyperlink({
+*   children: [new TextRun({ text: "Visit Example", style: "Hyperlink" })],
+*   link: "https://example.com",
+* });
+* ```
+*/
+var ExternalHyperlink = class extends XmlComponent {
+	constructor(options) {
+		super("w:externalHyperlink");
+		_defineProperty$4(this, "options", void 0);
+		this.options = options;
+	}
+};
 // src/file/paragraph/links/bookmark-attributes.ts
 /**
 * Bookmark attributes module for WordprocessingML documents.
@@ -61216,198 +61403,6 @@ var BookmarkEnd = class extends XmlComponent {
 		this.root.push(attributes);
 	}
 };
-// src/file/paragraph/links/hyperlink-attributes.ts
-/**
-* Hyperlink attributes module for WordprocessingML documents.
-*
-* This module provides attribute components for hyperlink elements.
-*
-* Reference: http://officeopenxml.com/WPhyperlink.php
-*
-* @module
-*/
-/**
-* Attributes for the hyperlink element.
-*
-* ## XSD Schema
-* ```xml
-* <xsd:complexType name="CT_Hyperlink">
-*   <xsd:group ref="EG_PContent" minOccurs="0" maxOccurs="unbounded"/>
-*   <xsd:attribute name="tgtFrame" type="s:ST_String" use="optional"/>
-*   <xsd:attribute name="tooltip" type="s:ST_String" use="optional"/>
-*   <xsd:attribute name="docLocation" type="s:ST_String" use="optional"/>
-*   <xsd:attribute name="history" type="s:ST_OnOff" use="optional"/>
-*   <xsd:attribute name="anchor" type="s:ST_String" use="optional"/>
-*   <xsd:attribute ref="r:id"/>
-* </xsd:complexType>
-* ```
-*/
-var HyperlinkAttributes = class extends XmlAttributeComponent {
-	constructor(..._args) {
-		super(..._args);
-		_defineProperty$4(this, "xmlKeys", {
-			id: "r:id",
-			history: "w:history",
-			anchor: "w:anchor",
-			tooltip: "w:tooltip"
-		});
-	}
-};
-/**
-* Represents a concrete hyperlink in a WordprocessingML document.
-*
-* This class is the low-level implementation of hyperlinks used internally.
-* Use InternalHyperlink or ExternalHyperlink for creating hyperlinks in documents.
-*
-* Reference: http://officeopenxml.com/WPhyperlink.php
-*
-* ## XSD Schema
-* ```xml
-* <xsd:element name="hyperlink" type="CT_Hyperlink"/>
-*
-* <xsd:complexType name="CT_Hyperlink">
-*   <xsd:group ref="EG_PContent" minOccurs="0" maxOccurs="unbounded"/>
-*   <xsd:attribute name="tgtFrame" type="s:ST_String" use="optional"/>
-*   <xsd:attribute name="tooltip" type="s:ST_String" use="optional"/>
-*   <xsd:attribute name="docLocation" type="s:ST_String" use="optional"/>
-*   <xsd:attribute name="history" type="s:ST_OnOff" use="optional"/>
-*   <xsd:attribute name="anchor" type="s:ST_String" use="optional"/>
-*   <xsd:attribute ref="r:id"/>
-* </xsd:complexType>
-* ```
-*/
-var ConcreteHyperlink = class extends XmlComponent {
-	/**
-	* @param children - Inline content of the hyperlink
-	* @param relationshipId - Id of the external relationship, without the rId prefix
-	* @param anchor - Bookmark name or external URL fragment
-	* @param externalLink - The full address of an external hyperlink, so the relationship id is kept alongside its anchor
-	* @param tooltip - Text shown when the pointer is over the hyperlink, written as `w:tooltip`
-	*/
-	constructor(children, relationshipId, anchor, externalLink, tooltip) {
-		super("w:hyperlink");
-		_defineProperty$4(this, "linkId", void 0);
-		_defineProperty$4(this, "drawingLink", void 0);
-		this.linkId = relationshipId;
-		this.drawingLink = anchor ? new DrawingLink(externalLink !== null && externalLink !== void 0 ? externalLink : `#${anchor}`) : void 0;
-		const attributes = new HyperlinkAttributes({
-			history: 1,
-			anchor: anchor ? anchor : void 0,
-			id: !anchor || externalLink !== void 0 ? `rId${this.linkId}` : void 0,
-			tooltip
-		});
-		this.root.push(attributes);
-		for (const child of children) {
-			if (child instanceof Bookmark) {
-				this.root.push(...child.writtenAs);
-				continue;
-			}
-			this.root.push(child);
-		}
-	}
-	/**
-	* Creates the `a:hlinkClick` of a picture in the hyperlink, which links to the same address or bookmark.
-	*
-	* The hyperlink decides which relationship its pictures use, rather than the pictures reading `linkId`, because only it
-	* knows whether that relationship has lost the fragment to `w:anchor`. The picture's relationship is added as the
-	* picture is written, through the context's relationships, so it lands in the part the picture is in, both when
-	* packing and when patching.
-	*
-	* @param context - The context the picture is written in, whose relationships get the picture's link if it has its own
-	* @param declareNamespace - Declares the DrawingML namespace, for elements outside `a:graphic` such as `wp:docPr`
-	*/
-	createDrawingClick(context, declareNamespace) {
-		if (!this.drawingLink) return createHyperlinkClick(this.linkId, declareNamespace);
-		this.drawingLink.addRelationship(context);
-		return this.drawingLink.createClick(declareNamespace);
-	}
-};
-/**
-* Represents an internal hyperlink to a bookmark within the document.
-*
-* Internal hyperlinks use the anchor attribute to reference a bookmark by name.
-* The bookmark must exist in the document for the hyperlink to function.
-*
-* Reference: http://officeopenxml.com/WPhyperlink.php
-*
-* @publicApi
-*
-* ## XSD Schema
-* ```xml
-* <xsd:element name="hyperlink" type="CT_Hyperlink"/>
-*
-* <xsd:complexType name="CT_Hyperlink">
-*   <xsd:group ref="EG_PContent" minOccurs="0" maxOccurs="unbounded"/>
-*   <xsd:attribute name="tooltip" type="s:ST_String" use="optional"/>
-*   <xsd:attribute name="anchor" type="s:ST_String" use="optional"/>
-*   <xsd:attribute name="history" type="s:ST_OnOff" use="optional"/>
-* </xsd:complexType>
-* ```
-*
-* @example
-* ```typescript
-* // Create a bookmark
-* new Bookmark({
-*   id: "section1",
-*   children: [new TextRun("Section 1")],
-* });
-*
-* // Link to the bookmark
-* new InternalHyperlink({
-*   children: [new TextRun({ text: "Go to Section 1", style: "Hyperlink" })],
-*   anchor: "section1",
-* });
-* ```
-*/
-var InternalHyperlink = class extends ConcreteHyperlink {
-	constructor(options) {
-		super(options.children, uniqueId(), options.anchor, void 0, options.tooltip);
-	}
-};
-/**
-* Represents an external hyperlink to a URL outside the document.
-*
-* External hyperlinks create a relationship to an external resource (URL).
-* The relationship is created during document preparation and the hyperlink
-* is converted to a ConcreteHyperlink with the relationship ID.
-* URL fragments of at most 255 UTF-16 units are written as anchors, preserving any additional # characters.
-* Longer fragments stay in the original relationship URI to avoid exceeding Word's anchor limit;
-* those links retain the existing limitations for fragments with multiple # characters.
-* Word appends the anchor to the relationship target as described in MS-OI29500 §17.16.22:
-* https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/df06e423-11a6-4a36-bfb3-82139e531781
-*
-* Reference: http://officeopenxml.com/WPhyperlink.php
-*
-* @publicApi
-*
-* ## XSD Schema
-* ```xml
-* <xsd:element name="hyperlink" type="CT_Hyperlink"/>
-*
-* <xsd:complexType name="CT_Hyperlink">
-*   <xsd:group ref="EG_PContent" minOccurs="0" maxOccurs="unbounded"/>
-*   <xsd:attribute ref="r:id"/>
-*   <xsd:attribute name="tooltip" type="s:ST_String" use="optional"/>
-*   <xsd:attribute name="history" type="s:ST_OnOff" use="optional"/>
-*   <xsd:attribute name="anchor" type="s:ST_String" use="optional"/>
-* </xsd:complexType>
-* ```
-*
-* @example
-* ```typescript
-* new ExternalHyperlink({
-*   children: [new TextRun({ text: "Visit Example", style: "Hyperlink" })],
-*   link: "https://example.com",
-* });
-* ```
-*/
-var ExternalHyperlink = class extends XmlComponent {
-	constructor(options) {
-		super("w:externalHyperlink");
-		_defineProperty$4(this, "options", void 0);
-		this.options = options;
-	}
-};
 // src/file/paragraph/links/outline-level.ts
 /**
 * Outline level module for WordprocessingML documents.
@@ -61579,11 +61574,6 @@ var externalHyperlinkTarget = (link) => {
 * @returns The list's key
 */
 var listKey = (reference, instance, restartedListId) => restartedListId === void 0 ? `${reference}-${instance}` : `${reference}-restart ${restartedListId}`;
-/**
-* The reference of the bullet list every document has, which `bullet` paragraphs are in. Its list's id is written as a
-* placeholder too, as it is the one after the ids of the lists given in `externalNumbering`, which come first.
-*/
-var BULLET_LIST_REFERENCE = "default-bullet-numbering";
 /**
 * Creates a font relationship element for embedding fonts.
 */
@@ -61904,19 +61894,16 @@ var FontWrapper = class {
 /**
 * Creates word wrap settings element for a WordprocessingML document.
 *
-* The wordWrap element specifies whether lines break only between words. Off, they may also break inside the words of
-* East Asian runs.
-*
-* @param breakInsideWords - Whether lines may break inside words: `true` writes w:wordWrap off, as Word does, with
-* `w:val="0"`, and `false` writes it on, which keeps words whole where a style lets them break
+* The wordWrap element specifies whether word wrap should be disabled
+* for the paragraph.
 */
-var createWordWrap = (breakInsideWords) => breakInsideWords ? new BuilderElement({
+var createWordWrap = () => new BuilderElement({
 	name: "w:wordWrap",
 	attributes: { val: {
 		key: "w:val",
 		value: 0
 	} }
-}) : new OnOffElement("w:wordWrap");
+});
 /**
 * Creates a frame properties XML component for paragraph text frames.
 *
@@ -62194,15 +62181,18 @@ var ParagraphProperties = class extends IgnoreIfEmptyXmlComponent {
 			void 0
 		);
 		if (!options) return this;
+		if (options.heading) this.push(createParagraphStyle(options.heading));
+		if (implicitListParagraphStyle) {
+			if (options.bullet) this.push(createParagraphStyle("ListParagraph"));
+			if (options.numbering && !options.numbering.custom && !options.style && !options.heading) this.push(createParagraphStyle("ListParagraph"));
+		}
 		if (options.style) this.push(createParagraphStyle(options.style));
-		else if (options.heading) this.push(createParagraphStyle(options.heading));
-		else if (implicitListParagraphStyle && (options.bullet || options.numbering && !options.numbering.custom)) this.push(createParagraphStyle("ListParagraph"));
 		if (options.keepNext !== void 0) this.push(new OnOffElement("w:keepNext", options.keepNext));
 		if (options.keepLines !== void 0) this.push(new OnOffElement("w:keepLines", options.keepLines));
-		if (options.pageBreakBefore !== void 0) this.push(new OnOffElement("w:pageBreakBefore", options.pageBreakBefore));
+		if (options.pageBreakBefore) this.push(new PageBreakBefore());
 		if (options.frame) this.push(createFrameProperties(options.frame));
 		if (options.widowControl !== void 0) this.push(new OnOffElement("w:widowControl", options.widowControl));
-		if (options.bullet) this.push(new NumberProperties(listKey(BULLET_LIST_REFERENCE, 0), options.bullet.level));
+		if (options.bullet) this.push(new NumberProperties(1, options.bullet.level));
 		if (options.numbering) {
 			const { reference: list, instance, level, restart } = options.numbering;
 			const reference = typeof list === "string" ? list : list.reference;
@@ -62218,8 +62208,8 @@ var ParagraphProperties = class extends IgnoreIfEmptyXmlComponent {
 			this.push(numberProperties);
 		} else if (options.numbering === false) this.push(new NumberProperties(0, 0));
 		if (options.suppressLineNumbers !== void 0) this.push(new OnOffElement("w:suppressLineNumbers", options.suppressLineNumbers));
-		if (options.thematicBreak) this.push(new ThematicBreak(options.border));
-		else if (options.border) this.push(new Border(options.border));
+		if (options.border) this.push(new Border(options.border));
+		if (options.thematicBreak) this.push(new ThematicBreak());
 		if (options.shading) this.push(createShading(options.shading));
 		/**
 		* FIX: Multitab support for Libre Writer
@@ -62240,8 +62230,8 @@ var ParagraphProperties = class extends IgnoreIfEmptyXmlComponent {
 		/**
 		*  FIX - END
 		*/
-		if (options.wordWrap !== void 0) this.push(createWordWrap(options.wordWrap));
-		if (options.overflowPunctuation !== void 0) this.push(new OnOffElement("w:overflowPunct", options.overflowPunctuation));
+		if (options.wordWrap) this.push(createWordWrap());
+		if (options.overflowPunctuation) this.push(new OnOffElement("w:overflowPunct", options.overflowPunctuation));
 		if (options.autoSpaceLatinAndEastAsianText !== void 0) this.push(new OnOffElement("w:autoSpaceDE", options.autoSpaceLatinAndEastAsianText));
 		if (options.autoSpaceEastAsianText !== void 0) this.push(new OnOffElement("w:autoSpaceDN", options.autoSpaceEastAsianText));
 		if (options.bidirectional !== void 0) this.push(new OnOffElement("w:bidi", options.bidirectional));
@@ -62314,26 +62304,6 @@ var ParagraphProperties = class extends IgnoreIfEmptyXmlComponent {
 		return result;
 	}
 };
-/**
-* Represents a paragraph properties revision (`w:pPrChange`): the paragraph's properties before a tracked change.
-*
-* The properties it keeps are a `CT_PPrBase`, which, unlike the paragraph's own `CT_PPr`, has no run properties, so
-* `run` is left out of them. The earlier run properties of the paragraph mark are kept with its current ones, as the
-* `w:rPrChange` that `revision` of the paragraph's `run` writes.
-*
-* ## XSD Schema
-* ```xml
-* <xsd:complexType name="CT_PPrChange">
-*   <xsd:complexContent>
-*     <xsd:extension base="CT_TrackChange">
-*       <xsd:sequence>
-*         <xsd:element name="pPr" type="CT_PPrBase" minOccurs="1"/>
-*       </xsd:sequence>
-*     </xsd:extension>
-*   </xsd:complexContent>
-* </xsd:complexType>
-* ```
-*/
 var ParagraphPropertiesChange = class extends XmlComponent {
 	constructor(options) {
 		super("w:pPrChange");
@@ -62342,10 +62312,7 @@ var ParagraphPropertiesChange = class extends XmlComponent {
 			author: options.author,
 			date: options.date
 		}));
-		this.root.push(new ParagraphProperties(_objectSpread2(_objectSpread2({}, options), {}, {
-			run: void 0,
-			includeIfEmpty: true
-		}), { inListOrder: false }));
+		this.root.push(new ParagraphProperties(_objectSpread2(_objectSpread2({}, options), {}, { includeIfEmpty: true }), { inListOrder: false }));
 	}
 };
 // src/file/paragraph/paragraph.ts
@@ -62397,7 +62364,6 @@ var Paragraph = class Paragraph extends FileChild {
 		);
 		_defineProperty$4(this, "properties", void 0);
 		_defineProperty$4(this, "alignment", void 0);
-		_defineProperty$4(this, "concreteHyperlinks", /* @__PURE__ */ new Map());
 		this.options = typeof options === "string" ? { text: options } : options;
 		if (typeof options === "string") {
 			this.alignment = {};
@@ -62422,34 +62388,15 @@ var Paragraph = class Paragraph extends FileChild {
 		}
 	}
 	prepForXml(context) {
-		const children = [...this.root];
-		for (const [index, element] of children.entries()) if (elementOf(element) === "w:externalHyperlink") this.root[index] = this.concreteHyperlinkFor(element, context);
-		try {
-			return super.prepForXml(context);
-		} finally {
-			for (const [index, element] of children.entries()) this.root[index] = element;
+		for (const element of this.root) if (elementOf(element) === "w:externalHyperlink") {
+			const index = this.root.indexOf(element);
+			const { options } = element;
+			const { target, anchor } = externalHyperlinkTarget(options.link);
+			const concreteHyperlink = new ConcreteHyperlink(options.children, uniqueId(), anchor, options.link);
+			context.viewWrapper.Relationships.addRelationship(concreteHyperlink.linkId, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", target, TargetModeType.EXTERNAL);
+			this.root[index] = concreteHyperlink;
 		}
-	}
-	/**
-	* The hyperlink an external hyperlink is written as, with its relationship added to the part being written.
-	*
-	* It is made once for each relationship list, so writing the paragraph to the same part again reuses it and adds no
-	* second relationship. A part with other relationships, such as a document patched before, gets a new id, so the id
-	* can't be one the part already has.
-	*/
-	concreteHyperlinkFor(externalHyperlink, context) {
-		var _this$concreteHyperli;
-		const relationships = context.viewWrapper.Relationships;
-		const byRelationships = (_this$concreteHyperli = this.concreteHyperlinks.get(externalHyperlink)) !== null && _this$concreteHyperli !== void 0 ? _this$concreteHyperli : /* @__PURE__ */ new WeakMap();
-		this.concreteHyperlinks.set(externalHyperlink, byRelationships);
-		const written = byRelationships.get(relationships);
-		if (written) return written;
-		const { options } = externalHyperlink;
-		const { target, anchor } = externalHyperlinkTarget(options.link);
-		const hyperlink = new ConcreteHyperlink(options.children, uniqueId(), anchor, options.link, options.tooltip);
-		relationships.addRelationship(hyperlink.linkId, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", target, TargetModeType.EXTERNAL);
-		byRelationships.set(relationships, hyperlink);
-		return hyperlink;
+		return super.prepForXml(context);
 	}
 	/**
 	* Ends a section at this paragraph by adding the section's properties to the paragraph's properties,
@@ -64281,7 +64228,6 @@ var TDirection = class extends XmlComponent {
 *   shading: { fill: "EEEEEE" },
 *   verticalAlign: VerticalAlign.CENTER,
 *   columnSpan: 2,
-*   wrapText: false,
 * });
 * ```
 */
@@ -64297,7 +64243,6 @@ var TableCellProperties = class extends IgnoreIfEmptyXmlComponent {
 		else if (options.rowSpan && options.rowSpan > 1) this.root.push(new VerticalMerge(VerticalMergeType.RESTART));
 		if (options.borders) this.root.push(new TableCellBorders(options.borders));
 		if (options.shading) this.root.push(createShading(options.shading));
-		if (options.wrapText === false) this.root.push(new OnOffElement("w:noWrap"));
 		if (options.margins) {
 			const cellMargin = createCellMargin(options.margins);
 			if (cellMargin) this.root.push(cellMargin);
@@ -65850,9 +65795,6 @@ var CustomPropertyValue = class extends XmlComponent {
 * Custom properties allow storing arbitrary metadata as name-value pairs.
 * Each property is assigned a unique ID starting from 2 (per Office specification).
 *
-* Word compares the names without regard to case, and can't open a document with two properties of one name, so a
-* property replaces one added before whose name differs from its own only in case, if any, keeping its place and ID.
-*
 * Reference: ISO-IEC29500-4_2016 shared-documentPropertiesCustom.xsd
 *
 * ## XSD Schema
@@ -65885,24 +65827,11 @@ var CustomProperties = class extends XmlComponent {
 		for (const property of properties) this.addCustomProperty(property);
 	}
 	prepForXml(context) {
-		this.root.splice(1, this.root.length - 1, ...this.properties.map(({ element }) => element));
+		this.root.splice(1, this.root.length - 1, ...this.properties);
 		return super.prepForXml(context);
 	}
-	/**
-	* Adds a property, or replaces the one added before whose name is the same without regard to case, as Word
-	* compares them. The property replaced keeps its place and ID, as `patchDocument`'s custom properties replace a
-	* template's.
-	*/
 	addCustomProperty(property) {
-		const index = this.properties.findIndex(({ name }) => name.toLowerCase() === property.name.toLowerCase());
-		const id = index === -1 ? this.nextId++ : this.properties[index].id;
-		const added = {
-			name: property.name,
-			id,
-			element: new CustomProperty(id, property)
-		};
-		if (index === -1) this.properties.push(added);
-		else this.properties[index] = added;
+		this.properties.push(new CustomProperty(this.nextId++, property));
 	}
 };
 // src/file/document-bibliography/document-bibliography.ts
@@ -66324,11 +66253,6 @@ var SeperatorRun = class extends Run {
 };
 // src/file/footnotes/footnote/note-paragraph.ts
 /**
-* The first paragraph of a footnote or endnote, which starts with the note's number.
-*
-* @module
-*/
-/**
 * The first paragraph of a footnote or endnote, written with the run that shows the note's number before its content.
 *
 * The run is added to what the paragraph is written as, rather than to the paragraph, so a paragraph in more than one
@@ -66337,10 +66261,6 @@ var SeperatorRun = class extends Run {
 * @internal
 */
 var FirstNoteParagraph = class extends XmlComponent {
-	/**
-	* @param paragraph - The note's first paragraph, which may be from another copy of docx
-	* @param mark - The run that shows the note's number
-	*/
 	constructor(paragraph, mark) {
 		super("w:p");
 		_defineProperty$4(this, "paragraph", void 0);
@@ -66358,21 +66278,6 @@ var FirstNoteParagraph = class extends XmlComponent {
 			...children.slice(index)
 		] };
 	}
-};
-/**
-* A footnote's or endnote's content, with the run that shows the note's number at its start: in its first paragraph,
-* or, when it starts with something else, such as a table, in a paragraph of its own before it. The number is in a
-* paragraph, as a run can't be in a table, and the content after it is kept as it is, as pandoc writes such a note.
-*
-* The first child is known by its element rather than its class, so a paragraph from another copy of docx gets the
-* number too, rather than a paragraph before it.
-*
-* @internal
-*/
-var withNoteMark = (children, mark) => {
-	if (children.length === 0) return [];
-	const [first, ...rest] = children;
-	return elementOf(first) === "w:p" ? [new FirstNoteParagraph(first, mark), ...rest] : [new Paragraph({ children: [mark] }), ...children];
 };
 // src/file/endnotes/endnote/endnote-attributes.ts
 var EndnoteAttributes = class extends XmlAttributeComponent {
@@ -66403,7 +66308,7 @@ var Endnote = class extends XmlComponent {
 			type: options.type,
 			id: options.id
 		}));
-		this.root.push(...withNoteMark(options.children, new EndnoteRefRun()));
+		for (const [index, child] of options.children.entries()) this.root.push(index === 0 ? new FirstNoteParagraph(child, new EndnoteRefRun()) : child);
 	}
 };
 // src/file/endnotes/endnotes-attributes.ts
@@ -66846,7 +66751,7 @@ var Footnote = class extends XmlComponent {
 			type: options.type,
 			id: options.id
 		}));
-		this.root.push(...withNoteMark(options.children, new FootnoteRefRun()));
+		for (const [index, child] of options.children.entries()) this.root.push(index === 0 ? new FirstNoteParagraph(child, new FootnoteRefRun()) : child);
 	}
 };
 // src/file/footnotes/footnotes-attributes.ts
@@ -66999,7 +66904,7 @@ var FootNotes = class extends XmlComponent {
 	* Creates and adds a new footnote to the collection.
 	*
 	* @param id - Unique numeric identifier for the footnote
-	* @param paragraph - The paragraphs and tables that make up the footnote content
+	* @param paragraph - Array of paragraphs that make up the footnote content
 	*/
 	createFootNote(id, paragraph) {
 		const footnote = new Footnote({
@@ -67891,52 +67796,6 @@ var StartOverride = class extends XmlComponent {
 *
 * @module
 */
-var NAMESPACES$1 = [
-	"wpc",
-	"mc",
-	"o",
-	"r",
-	"m",
-	"v",
-	"wp14",
-	"wp",
-	"w10",
-	"w",
-	"w14",
-	"w15",
-	"wpg",
-	"wpi",
-	"wne",
-	"wps"
-];
-var IGNORABLE = [
-	"w14",
-	"w15",
-	"wp14"
-];
-/** An element without the references to picture bullets in it, at any depth */
-var withoutPictureBullets = (element) => element.elements === void 0 ? element : _objectSpread2(_objectSpread2({}, element), {}, { elements: element.elements.filter((child) => child.name !== "w:lvlPicBulletId").map(withoutPictureBullets) });
-var readExternalNumbering = (xml) => {
-	var _parseXml$elements, _root$elements;
-	const root = (_parseXml$elements = parseXml(xml).elements) === null || _parseXml$elements === void 0 ? void 0 : _parseXml$elements.find((element) => element.name === "w:numbering");
-	if (root === void 0) throw new Error("externalNumbering has no numbering element (w:numbering). Give it the contents of a numbering.xml");
-	const children = (_root$elements = root.elements) !== null && _root$elements !== void 0 ? _root$elements : [];
-	return {
-		attributes: root.attributes,
-		definitions: children.filter((element) => element.name === "w:abstractNum").map(withoutPictureBullets),
-		lists: children.filter((element) => element.name === "w:num").map(withoutPictureBullets)
-	};
-};
-/** The highest id that elements have in an attribute, or 0 when there are none */
-var highestIdOf = (elements, attribute) => elements.reduce((highest, element) => Math.max(highest, Number(element.attributes[attribute])), 0);
-/**
-* The attributes of the numbering part: docx's, or with external numbering, its own, with those of docx's that its
-* definitions use and it doesn't declare, such as w15's
-*/
-var rootAttributesOf = (external) => {
-	var _external$attributes$, _external$attributes;
-	return external === void 0 ? new DocumentAttributes(NAMESPACES$1, IGNORABLE.join(" ")) : new ImportedRootElementAttributes(_objectSpread2(_objectSpread2(_objectSpread2({}, Object.fromEntries(NAMESPACES$1.map((prefix) => [`xmlns:${prefix}`, DocumentAttributeNamespaces[prefix]]))), external.attributes), {}, { "mc:Ignorable": [.../* @__PURE__ */ new Set([...String((_external$attributes$ = (_external$attributes = external.attributes) === null || _external$attributes === void 0 ? void 0 : _external$attributes["mc:Ignorable"]) !== null && _external$attributes$ !== void 0 ? _external$attributes$ : "").split(" "), ...IGNORABLE])].filter((prefix) => prefix !== "").join(" ") }));
-};
 /**
 * Represents the numbering definitions in a WordprocessingML document.
 *
@@ -68006,27 +67865,32 @@ var Numbering = class extends XmlComponent {
 	* any custom numbering configurations provided in the options.
 	*
 	* @param options - Configuration options for numbering definitions
-	* @param externalNumbering - The contents of a numbering part made elsewhere, such as the `numbering.xml` of a Word
-	* document, whose definitions and lists are written with their own ids, so styles that refer to its lists, such as
-	* that document's, keep their numbering. docx's own definitions and lists are given the ids after theirs
 	*/
-	constructor(options, externalNumbering) {
+	constructor(options) {
 		super("w:numbering");
 		_defineProperty$4(this, "abstractNumberingMap", /* @__PURE__ */ new Map());
 		_defineProperty$4(this, "concreteNumberingMap", /* @__PURE__ */ new Map());
 		_defineProperty$4(this, "referenceConfigMap", /* @__PURE__ */ new Map());
-		_defineProperty$4(this, "abstractNumUniqueNumericId", void 0);
-		_defineProperty$4(this, "concreteNumUniqueNumericId", void 0);
-		_defineProperty$4(this, "externalDefinitions", void 0);
-		_defineProperty$4(this, "externalLists", void 0);
-		const external = externalNumbering === void 0 ? void 0 : readExternalNumbering(externalNumbering);
-		const { definitions = [], lists = [] } = external !== null && external !== void 0 ? external : {};
-		this.root.push(rootAttributesOf(external));
-		this.externalDefinitions = definitions.map((element) => convertToXmlComponent(element));
-		this.externalLists = lists.map((element) => convertToXmlComponent(element));
-		const highestListId = highestIdOf(lists, "w:numId");
-		this.abstractNumUniqueNumericId = abstractNumUniqueNumericIdGen(highestIdOf(definitions, "w:abstractNumId"));
-		this.concreteNumUniqueNumericId = concreteNumUniqueNumericIdGen(highestListId);
+		_defineProperty$4(this, "abstractNumUniqueNumericId", abstractNumUniqueNumericIdGen());
+		_defineProperty$4(this, "concreteNumUniqueNumericId", concreteNumUniqueNumericIdGen());
+		this.root.push(new DocumentAttributes([
+			"wpc",
+			"mc",
+			"o",
+			"r",
+			"m",
+			"v",
+			"wp14",
+			"wp",
+			"w10",
+			"w",
+			"w14",
+			"w15",
+			"wpg",
+			"wpi",
+			"wne",
+			"wps"
+		], "w14 w15 wp14"));
 		const abstractNumbering = new AbstractNumbering(this.abstractNumUniqueNumericId(), [
 			{
 				level: 0,
@@ -68119,17 +67983,17 @@ var Numbering = class extends XmlComponent {
 				} } }
 			}
 		]);
-		this.concreteNumberingMap.set(BULLET_LIST_REFERENCE, new ConcreteNumbering({
-			numId: highestListId + 1,
+		this.concreteNumberingMap.set("default-bullet-numbering", new ConcreteNumbering({
+			numId: 1,
 			abstractNumId: abstractNumbering.id,
-			reference: BULLET_LIST_REFERENCE,
+			reference: "default-bullet-numbering",
 			instance: 0,
 			overrideLevels: [{
 				num: 0,
 				start: 1
 			}]
 		}));
-		this.abstractNumberingMap.set(BULLET_LIST_REFERENCE, abstractNumbering);
+		this.abstractNumberingMap.set("default-bullet-numbering", abstractNumbering);
 		for (const con of options.config) {
 			this.abstractNumberingMap.set(con.reference, new AbstractNumbering(this.abstractNumUniqueNumericId(), con.levels));
 			this.referenceConfigMap.set(con.reference, con.levels);
@@ -68144,7 +68008,7 @@ var Numbering = class extends XmlComponent {
 	* @returns The prepared XML object
 	*/
 	prepForXml(context) {
-		this.root.splice(1, this.root.length - 1, ...this.externalDefinitions, ...this.abstractNumberingMap.values(), ...this.externalLists, ...this.concreteNumberingMap.values());
+		this.root.splice(1, this.root.length - 1, ...this.abstractNumberingMap.values(), ...this.concreteNumberingMap.values());
 		return super.prepForXml(context);
 	}
 	/**
@@ -68767,86 +68631,6 @@ var DocumentProtection = class extends XmlComponent {
 		}));
 	}
 };
-// src/file/settings/multiple-pages.ts
-/**
-* Multiple pages module for WordprocessingML documents.
-*
-* How a document's pages are printed and bound, as Word's Page Setup offers it under Margins > Pages > Multiple pages:
-* one to a page, with mirrored margins for pages printed on both sides, two to a sheet, or folded as a booklet.
-*
-* Reference: ISO/IEC 29500-1 17.15.1.57 (mirrorMargins), 17.15.1.68 (printTwoOnOne), 17.15.1.11 to 17.15.1.13
-* (bookFoldPrinting, bookFoldPrintingSheets, bookFoldRevPrinting)
-*
-* @module
-*/
-/**
-* How a document's pages are printed, as Word's Page Setup offers it under Margins > Pages > Multiple pages.
-*
-* @publicApi
-*/
-var MultiplePagesType = {
-	/**
-	* ## Mirror margins
-	*
-	* Pages printed on both sides of the paper, facing each other, as in a book. The left margin and the gutter are on
-	* the inside of each page: on the left of odd pages and on the right of even ones (`w:mirrorMargins`).
-	*/
-	MIRROR_MARGINS: "mirrorMargins",
-	/**
-	* ## 2 pages per sheet
-	*
-	* Two pages printed on each sheet of paper, one above the other on a sheet the right way up (`w:printTwoOnOne`).
-	* Word for Windows prints each page on half of the section's page size, and Word for Mac on the whole of it.
-	*/
-	TWO_PAGES_PER_SHEET: "twoPagesPerSheet",
-	/**
-	* ## Book fold
-	*
-	* Pages printed two to each side of a sheet, in the order that makes a booklet when the sheets are folded in half
-	* (`w:bookFoldPrinting`). Word for Windows prints each page on half of the section's page size, which it turns
-	* sideways, and Word for Mac on the whole of it.
-	*/
-	BOOK_FOLD: "bookFold",
-	/**
-	* ## Reverse book fold
-	*
-	* A booklet folded the other way round, for text that runs from right to left (`w:bookFoldRevPrinting`). Word for
-	* Windows only offers it when a language written from right to left is turned on, and Word for Mac doesn't offer it.
-	*/
-	REVERSE_BOOK_FOLD: "reverseBookFold"
-};
-/**
-* The settings that say how a document's pages are printed, in the order the schema has them in `CT_Settings`, each
-* after the setting given beside it: `w:mirrorMargins` after `w:saveFormsData`, `w:bookFoldRevPrinting`,
-* `w:bookFoldPrinting` and `w:bookFoldPrintingSheets` after `w:evenAndOddHeaders`, and `w:printTwoOnOne` after
-* `w:characterSpacingControl`.
-*
-* ## XSD Schema
-* ```xml
-* <xsd:complexType name="CT_Settings">
-*   <xsd:sequence>
-*     <xsd:element name="mirrorMargins" type="CT_OnOff" minOccurs="0"/>
-*     <!-- ... -->
-*     <xsd:element name="evenAndOddHeaders" type="CT_OnOff" minOccurs="0"/>
-*     <xsd:element name="bookFoldRevPrinting" type="CT_OnOff" minOccurs="0"/>
-*     <xsd:element name="bookFoldPrinting" type="CT_OnOff" minOccurs="0"/>
-*     <xsd:element name="bookFoldPrintingSheets" type="CT_DecimalNumber" minOccurs="0"/>
-*     <!-- ... -->
-*     <xsd:element name="printTwoOnOne" type="CT_OnOff" minOccurs="0"/>
-*   </xsd:sequence>
-* </xsd:complexType>
-* ```
-*
-* @internal
-*/
-var createMultiplePages = ({ type, sheetsPerBooklet }) => {
-	const bookFold = type === MultiplePagesType.BOOK_FOLD || type === MultiplePagesType.REVERSE_BOOK_FOLD;
-	return {
-		mirrorMargins: type === MultiplePagesType.MIRROR_MARGINS ? [new OnOffElement("w:mirrorMargins", true)] : [],
-		bookFold: bookFold ? [new OnOffElement(type === MultiplePagesType.BOOK_FOLD ? "w:bookFoldPrinting" : "w:bookFoldRevPrinting", true), ...sheetsPerBooklet === void 0 ? [] : [new NumberValueElement("w:bookFoldPrintingSheets", sheetsPerBooklet)]] : [],
-		twoPagesPerSheet: type === MultiplePagesType.TWO_PAGES_PER_SHEET ? [new OnOffElement("w:printTwoOnOne", true)] : []
-	};
-};
 // src/file/settings/settings.ts
 /**
 * Settings module for WordprocessingML documents.
@@ -68904,7 +68688,6 @@ var SettingsAttributes = class extends XmlAttributeComponent {
 * <xsd:complexType name="CT_Settings">
 *   <xsd:sequence>
 *     <xsd:element name="embedTrueTypeFonts" type="CT_OnOff" minOccurs="0"/>
-*     <xsd:element name="mirrorMargins" type="CT_OnOff" minOccurs="0"/>
 *     <xsd:element name="trackRevisions" type="CT_OnOff" minOccurs="0"/>
 *     <xsd:element name="documentProtection" type="CT_DocProtect" minOccurs="0"/>
 *     <xsd:element name="defaultTabStop" type="CT_TwipsMeasure" minOccurs="0"/>
@@ -68913,10 +68696,6 @@ var SettingsAttributes = class extends XmlAttributeComponent {
 *     <xsd:element name="hyphenationZone" type="CT_TwipsMeasure" minOccurs="0"/>
 *     <xsd:element name="doNotHyphenateCaps" type="CT_OnOff" minOccurs="0"/>
 *     <xsd:element name="evenAndOddHeaders" type="CT_OnOff" minOccurs="0"/>
-*     <xsd:element name="bookFoldRevPrinting" type="CT_OnOff" minOccurs="0"/>
-*     <xsd:element name="bookFoldPrinting" type="CT_OnOff" minOccurs="0"/>
-*     <xsd:element name="bookFoldPrintingSheets" type="CT_DecimalNumber" minOccurs="0"/>
-*     <xsd:element name="printTwoOnOne" type="CT_OnOff" minOccurs="0"/>
 *     <xsd:element name="updateFields" type="CT_OnOff" minOccurs="0"/>
 *     <xsd:element name="compat" type="CT_Compat" minOccurs="0"/>
 *     <!-- Additional elements omitted for brevity -->
@@ -68946,7 +68725,7 @@ var SettingsAttributes = class extends XmlAttributeComponent {
 */
 var Settings = class extends XmlComponent {
 	constructor(options) {
-		var _options$multiplePage, _options$defaultTabSt, _options$hyphenation, _options$hyphenation2, _options$hyphenation3, _options$hyphenation4, _options$compatibilit, _ref, _options$compatibilit2, _options$compatibilit3;
+		var _options$defaultTabSt, _options$hyphenation, _options$hyphenation2, _options$hyphenation3, _options$hyphenation4, _options$compatibilit, _ref, _options$compatibilit2, _options$compatibilit3;
 		super("w:settings");
 		this.root.push(new SettingsAttributes({
 			wpc: "http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas",
@@ -68969,8 +68748,6 @@ var Settings = class extends XmlComponent {
 		}));
 		this.root.push(new OnOffElement("w:displayBackgroundShape", true));
 		if (options.embedFonts !== void 0) this.root.push(new OnOffElement("w:embedTrueTypeFonts", options.embedFonts));
-		const multiplePages = createMultiplePages((_options$multiplePage = options.multiplePages) !== null && _options$multiplePage !== void 0 ? _options$multiplePage : { type: "normal" });
-		this.root.push(...multiplePages.mirrorMargins);
 		if (options.trackRevisions !== void 0) this.root.push(new OnOffElement("w:trackRevisions", options.trackRevisions));
 		if (options.protection !== void 0) this.root.push(new DocumentProtection(options.protection));
 		this.root.push(new NumberValueElement("w:defaultTabStop", (_options$defaultTabSt = options.defaultTabStop) !== null && _options$defaultTabSt !== void 0 ? _options$defaultTabSt : 720));
@@ -68979,7 +68756,6 @@ var Settings = class extends XmlComponent {
 		if (((_options$hyphenation3 = options.hyphenation) === null || _options$hyphenation3 === void 0 ? void 0 : _options$hyphenation3.hyphenationZone) !== void 0) this.root.push(new NumberValueElement("w:hyphenationZone", options.hyphenation.hyphenationZone));
 		if (((_options$hyphenation4 = options.hyphenation) === null || _options$hyphenation4 === void 0 ? void 0 : _options$hyphenation4.doNotHyphenateCaps) !== void 0) this.root.push(new OnOffElement("w:doNotHyphenateCaps", options.hyphenation.doNotHyphenateCaps));
 		if (options.evenAndOddHeaders !== void 0) this.root.push(new OnOffElement("w:evenAndOddHeaders", options.evenAndOddHeaders));
-		this.root.push(...multiplePages.bookFold, ...multiplePages.twoPagesPerSheet);
 		if (options.updateFields !== void 0) this.root.push(new OnOffElement("w:updateFields", options.updateFields));
 		this.root.push(new Compatibility(_objectSpread2(_objectSpread2({}, (_options$compatibilit = options.compatibility) !== null && _options$compatibilit !== void 0 ? _options$compatibilit : {}), {}, { version: (_ref = (_options$compatibilit2 = (_options$compatibilit3 = options.compatibility) === null || _options$compatibilit3 === void 0 ? void 0 : _options$compatibilit3.version) !== null && _options$compatibilit2 !== void 0 ? _options$compatibilit2 : options.compatibilityModeVersion) !== null && _ref !== void 0 ? _ref : 15 })));
 	}
@@ -69256,91 +69032,6 @@ var StyleForCharacter = class extends Style {
 		_defineProperty$4(this, "runProperties", void 0);
 		this.runProperties = new RunProperties(options.run);
 		this.root.push(this.runProperties);
-	}
-};
-// src/file/styles/style/table-style.ts
-/**
-* Table style module for WordprocessingML documents.
-*
-* Table styles define the formatting of whole tables, such as their borders and cell margins, and of the text in them.
-*
-* Reference: ISO/IEC 29500-1, §17.7.6 (Table Styles)
-*
-* @module
-*/
-var _excluded$4 = [
-	"paragraph",
-	"run",
-	"table"
-];
-/**
-* The table properties of a table style (`w:tblPr`), in the order of `CT_TblPrBase`, with only the elements Word allows
-* in a style.
-*/
-var TableStyleProperties = class extends IgnoreIfEmptyXmlComponent {
-	constructor({ alignment, cellSpacing, indent, borders, shading, margins }) {
-		super("w:tblPr");
-		if (alignment) this.root.push(createAlignment(alignment));
-		if (cellSpacing) this.root.push(createTableCellSpacing(cellSpacing));
-		if (indent) this.root.push(createTableWidthElement("w:tblInd", indent));
-		if (borders) this.root.push(new TableBorders(borders, { fillMissingSides: false }));
-		if (shading) this.root.push(createShading(shading));
-		if (margins) {
-			const cellMargin = createTableCellMargin(margins);
-			if (cellMargin) this.root.push(cellMargin);
-		}
-	}
-};
-/**
-* Represents a table style in a WordprocessingML document.
-*
-* Table styles format whole tables: their borders, shading, cell margins and the text in them. A `Table` takes one by
-* giving its id as `style`, so the look of every table can be changed in one place, as Word's Table Design gallery does.
-* Base one on `TableNormal` to keep the cell margins Word gives the tables it makes: without it, Word gives cells none.
-*
-* Reference: ISO/IEC 29500-1, §17.7.6 (Table Styles)
-*
-* ## XSD Schema
-* ```xml
-* <xsd:complexType name="CT_Style">
-*   <xsd:sequence>
-*     <!-- Style elements including pPr, rPr and tblPr -->
-*     <xsd:element name="pPr" type="CT_PPrGeneral" minOccurs="0" maxOccurs="1"/>
-*     <xsd:element name="rPr" type="CT_RPr" minOccurs="0" maxOccurs="1"/>
-*     <xsd:element name="tblPr" type="CT_TblPrBase" minOccurs="0" maxOccurs="1"/>
-*   </xsd:sequence>
-*   <xsd:attribute name="type" type="ST_StyleType" use="optional"/>
-*   <xsd:attribute name="styleId" type="s:ST_String" use="optional"/>
-* </xsd:complexType>
-* ```
-*
-* @example
-* ```typescript
-* // Word's Table Grid: thin single borders all round and between the cells
-* const border = { style: BorderStyle.SINGLE, size: 4, color: "auto" };
-* new StyleForTable({
-*   id: "TableGrid",
-*   name: "Table Grid",
-*   basedOn: "TableNormal",
-*   table: {
-*     borders: { top: border, left: border, bottom: border, right: border, insideHorizontal: border, insideVertical: border },
-*   },
-* });
-* ```
-*/
-var StyleForTable = class extends Style {
-	constructor(_ref) {
-		let { paragraph, run, table } = _ref, options = _objectWithoutProperties(_ref, _excluded$4);
-		super({
-			type: "table",
-			styleId: options.id
-		}, options);
-		this.root.push(new ParagraphProperties(paragraph, {
-			implicitListParagraphStyle: false,
-			inListOrder: false
-		}));
-		this.root.push(new RunProperties(run));
-		this.root.push(new TableStyleProperties(table !== null && table !== void 0 ? table : {}));
 	}
 };
 // src/file/styles/style/default-styles.ts
@@ -69794,29 +69485,19 @@ var styleNameOf = (style) => {
 	const name = (_flat$find2 = [style["w:style"]].flat().find((part) => nameOf$1(part) === "w:name")) === null || _flat$find2 === void 0 || (_flat$find2 = _flat$find2["w:name"]) === null || _flat$find2 === void 0 || (_flat$find2 = _flat$find2._attr) === null || _flat$find2 === void 0 ? void 0 : _flat$find2["w:val"];
 	return name === void 0 ? void 0 : String(name).toLowerCase();
 };
-/** Whether a formatted element is a style of a type, as a `w:style` is a paragraph style when its type isn't given */
-var isStyleOfType = (child, type) => {
-	var _attributesOf$wType, _attributesOf2;
-	return nameOf$1(child) === "w:style" && ((_attributesOf$wType = (_attributesOf2 = attributesOf(child)) === null || _attributesOf2 === void 0 ? void 0 : _attributesOf2["w:type"]) !== null && _attributesOf$wType !== void 0 ? _attributesOf$wType : "paragraph") === type;
-};
 /** Whether a formatted element is a paragraph style, as a `w:style` is when its type isn't given */
-var isParagraphStyle = (child) => isStyleOfType(child, "paragraph");
-/** Whether a formatted element is a style marked as the default for its type */
-var isDefaultStyleOfType = (child, type) => {
-	const attributes = isStyleOfType(child, type) ? attributesOf(child) : void 0;
+var isParagraphStyle = (child) => {
+	var _attributesOf$wType, _attributesOf2;
+	return nameOf$1(child) === "w:style" && ((_attributesOf$wType = (_attributesOf2 = attributesOf(child)) === null || _attributesOf2 === void 0 ? void 0 : _attributesOf2["w:type"]) !== null && _attributesOf$wType !== void 0 ? _attributesOf$wType : "paragraph") === "paragraph";
+};
+/** Whether a formatted element is a paragraph style marked as the default for paragraphs */
+var isDefaultParagraphStyle = (child) => {
+	const attributes = isParagraphStyle(child) ? attributesOf(child) : void 0;
 	return (attributes === null || attributes === void 0 ? void 0 : attributes["w:default"]) !== void 0 && ![
 		"0",
 		"false",
 		"off"
 	].includes(String(attributes["w:default"]));
-};
-/**
-* The id of the style marked as the default for each type when no style of the type is: Normal for paragraphs, and
-* Normal Table for tables
-*/
-var DEFAULT_STYLE_IDS = {
-	paragraph: "Normal",
-	table: "TableNormal"
 };
 /** A formatted `w:style`, marked as the default for its type */
 var markedAsDefault = (style) => ({ "w:style": [style["w:style"]].flat().map((part) => part._attr ? { _attr: _objectSpread2(_objectSpread2({}, part._attr), {}, { "w:default": "1" }) } : part) });
@@ -69824,7 +69505,7 @@ var markedAsDefault = (style) => ({ "w:style": [style["w:style"]].flat().map((pa
 * Represents the styles definitions in a WordprocessingML document.
 *
 * The styles element contains document defaults, latent styles, and
-* individual style definitions for paragraphs, characters and tables. Styles provide
+* individual style definitions for paragraphs and characters. Styles provide
 * a way to define consistent formatting across a document.
 *
 * Reference: http://officeopenxml.com/WPstyles.php
@@ -69865,16 +69546,14 @@ var Styles = class extends XmlComponent {
 		if (options.importedStyles) for (const style of options.importedStyles) this.root.push(style);
 		if (options.paragraphStyles) for (const style of options.paragraphStyles) this.root.push(new StyleForParagraph(style));
 		if (options.characterStyles) for (const style of options.characterStyles) this.root.push(new StyleForCharacter(style));
-		if (options.tableStyles) for (const style of options.tableStyles) this.root.push(new StyleForTable(style));
 	}
 	/**
 	* Writes the styles in the schema's order: the document defaults, the latent styles, then the styles. A style id
 	* can only be used once, so a style replaces an earlier one with its id. That way external styles replace docx's
-	* default styles, and paragraph, character and table styles replace the default and imported ones. docx's TOC 1 to
-	* TOC 9 styles are also replaced by a paragraph style with their name, such as a template's in another language, with
-	* an id of its own. Of several document defaults, or several latent styles, the last is kept. Normal is marked as the
-	* default paragraph style when no paragraph style is, and Normal Table as the default table style when no table style
-	* is.
+	* default styles, and paragraph and character styles replace the default and imported ones. docx's TOC 1 to TOC 9
+	* styles are also replaced by a paragraph style with their name, such as a template's in another language, with an id
+	* of its own. Of several document defaults, or several latent styles, the last is kept. Normal is marked as the
+	* default paragraph style when no style is.
 	*/
 	prepForXml(context) {
 		const xml = super.prepForXml(context);
@@ -69889,8 +69568,7 @@ var Styles = class extends XmlComponent {
 		].includes(nameOf$1(child)) && (ids[index] === void 0 || ids.lastIndexOf(ids[index]) === index));
 		const otherNames = new Set(unique.filter((child) => isParagraphStyle(child) && !isDefaultTableOfContentsStyle(child)).map(styleNameOf));
 		const kept = unique.filter((child) => !isDefaultTableOfContentsStyle(child) || !otherNames.has(styleNameOf(child)));
-		const unmarked = Object.entries(DEFAULT_STYLE_IDS).filter(([type]) => !kept.some((child) => isDefaultStyleOfType(child, type)));
-		const styles = kept.map((child) => unmarked.some(([type, id]) => isStyleOfType(child, type) && styleIdOf(child) === id) ? markedAsDefault(child) : child);
+		const styles = kept.some(isDefaultParagraphStyle) ? kept : kept.map((child) => isParagraphStyle(child) && styleIdOf(child) === "Normal" ? markedAsDefault(child) : child);
 		return { "w:styles": [
 			...named("_attr"),
 			...named("w:docDefaults").slice(-1),
@@ -71285,7 +70963,7 @@ function strToU8(str, latin1) {
 		var c = str.charCodeAt(i);
 		if (c < 128 || latin1) w(c);
 		else if (c < 2048) w(192 | c >> 6), w(128 | c & 63);
-		else if (c > 55295 && c < 57344) c = 65536 + (c & 0xffc00) | str.charCodeAt(++i) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
+		else if (c > 55295 && c < 57344) c = 65536 + (c & 1047552) | str.charCodeAt(++i) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
 		else w(224 | c >> 12), w(128 | c >> 6 & 63), w(128 | c & 63);
 	}
 	return slc(ar, 0, ai);
@@ -71334,7 +71012,7 @@ var wzh = function(d, b, f, fn, u, c, ce, co) {
 	return b;
 };
 var wzf = function(o, b, c, d, e) {
-	wbytes(o, b, 0x6054b50);
+	wbytes(o, b, 101010256);
 	wbytes(o, b + 8, c);
 	wbytes(o, b + 10, c);
 	wbytes(o, b + 12, d);
@@ -71588,7 +71266,7 @@ var File = class {
 			revision: (_options$revision = options.revision) !== null && _options$revision !== void 0 ? _options$revision : 1,
 			lastModifiedBy: (_options$lastModified = options.lastModifiedBy) !== null && _options$lastModified !== void 0 ? _options$lastModified : "Un-named"
 		}));
-		this.numbering = new Numbering(options.numbering ? options.numbering : { config: [] }, options.externalNumbering);
+		this.numbering = new Numbering(options.numbering ? options.numbering : { config: [] });
 		this.comments = new Comments((_options$comments = options.comments) !== null && _options$comments !== void 0 ? _options$comments : { children: [] });
 		if (this.comments.ThreadData) this.commentsExtended = new CommentsExtended(this.comments.ThreadData);
 		if (this.comments.CommentIdsData) this.commentsIds = new CommentsIds(this.comments.CommentIdsData);
@@ -71623,7 +71301,6 @@ var File = class {
 			embedFonts: ((_options$fonts = options.fonts) === null || _options$fonts === void 0 ? void 0 : _options$fonts.length) ? true : void 0,
 			defaultTabStop: options.defaultTabStop,
 			protection: options.protection,
-			multiplePages: options.multiplePages,
 			hyphenation: {
 				autoHyphenation: (_options$hyphenation = options.hyphenation) === null || _options$hyphenation === void 0 ? void 0 : _options$hyphenation.autoHyphenation,
 				hyphenationZone: (_options$hyphenation2 = options.hyphenation) === null || _options$hyphenation2 === void 0 ? void 0 : _options$hyphenation2.hyphenationZone,
@@ -71633,7 +71310,7 @@ var File = class {
 		});
 		this.media = new Media((extension) => this.packageParts.takePath("media", "image", extension));
 		if (options.externalStyles !== void 0) {
-			var _options$styles$defau, _options$styles, _options$styles2, _options$styles3, _options$styles4;
+			var _options$styles$defau, _options$styles, _options$styles2, _options$styles3;
 			const given = (_options$styles$defau = (_options$styles = options.styles) === null || _options$styles === void 0 ? void 0 : _options$styles.default) !== null && _options$styles$defau !== void 0 ? _options$styles$defau : {};
 			const defaultStyles = Object.entries(createDefaultStyles(given));
 			const isGiven = ([key]) => given[key] !== void 0;
@@ -71641,7 +71318,6 @@ var File = class {
 			this.styles = new Styles(_objectSpread2(_objectSpread2({}, externalStyles), {}, {
 				paragraphStyles: (_options$styles2 = options.styles) === null || _options$styles2 === void 0 ? void 0 : _options$styles2.paragraphStyles,
 				characterStyles: (_options$styles3 = options.styles) === null || _options$styles3 === void 0 ? void 0 : _options$styles3.characterStyles,
-				tableStyles: (_options$styles4 = options.styles) === null || _options$styles4 === void 0 ? void 0 : _options$styles4.tableStyles,
 				importedStyles: [
 					...defaultStyles.filter((entry) => !isGiven(entry)).map(([, style]) => style),
 					...externalStyles.importedStyles,
@@ -71891,133 +71567,6 @@ var Formatter = class {
 		else throw Error("XMLComponent did not format correctly");
 	}
 };
-// src/export/packer/bookmark-ids.ts
-/**
-* Numbers the bookmarks of a document as it is packed.
-*
-* @module
-*/
-var TAG$2 = /<(w:bookmarkStart|w:bookmarkEnd)(?=[\s/>])[^>]*>/g;
-var ID$2 = /(\sw:id=")(-?\d+)(")/;
-/**
-* Creates a function that numbers the bookmarks in the parts of a document from 1, in the order they start.
-*
-* Each bookmark is given an id when it is created, from one counter for the whole process, so no two bookmarks share
-* one. Written as they are, the ids of a document would depend on the bookmarks created before it. Word only needs the
-* ids to be unique in the document, and a bookmark's start and end to share one, so the parts of a document are
-* numbered by the same function, one after the other.
-*
-* A bookmark's end gets the id of the last start with its id that hasn't ended, so a bookmark written twice is two
-* bookmarks. An end without such a start gets an id of its own, so it can't end another bookmark.
-*
-* @returns A function that returns a part's XML with its bookmarks numbered after those of the parts before it
-*/
-var createBookmarkNumbering = () => {
-	let lastId = 0;
-	const open = /* @__PURE__ */ new Map();
-	return (xml) => xml.replace(TAG$2, (tag, name) => {
-		var _open$get;
-		const match = ID$2.exec(tag);
-		if (!match) return tag;
-		const id = Number(match[2]);
-		const started = (_open$get = open.get(id)) !== null && _open$get !== void 0 ? _open$get : [];
-		if (name === "w:bookmarkEnd" && started.length > 0) {
-			open.set(id, started.slice(0, -1));
-			return tag.replace(ID$2, `$1${started[started.length - 1]}$3`);
-		}
-		lastId++;
-		if (name === "w:bookmarkStart") open.set(id, [...started, lastId]);
-		return tag.replace(ID$2, `$1${lastId}$3`);
-	});
-};
-// src/export/packer/drawing-ids.ts
-/**
-* Numbers the drawings of a document as it is packed.
-*
-* @module
-*/
-var TAG$1 = /<(\/?)(wp:inline|wp:anchor|wp:docPr|wps:cNvPr|wpg:cNvPr|pic:cNvPr|a:stCxn|a:endCxn)(?=[\s/>])[^>]*>/g;
-var ID$1 = /(\s)id="(\d+)"/;
-/**
-* Creates a function that numbers the drawings in the parts of a document from 1, in the order they are written.
-*
-* Each drawing is given an id when it is created, from one counter for the whole process, so no two drawings share
-* one. Written as they are, the ids of a document would depend on the drawings created before it, and the same
-* document would be written differently each time. Word only needs the ids to be unique in the document, across all
-* of its parts, so the parts of a document are numbered by the same function, one after the other.
-*
-* Every drawing, and every shape, picture and group in it, is given the next id, even when the same drawing is in the
-* document twice, and a connector still joins the shapes it did. A picture's own `pic:cNvPr` keeps the id 0 it is
-* written with, as Word writes it: only its drawing's id needs to be unique.
-*
-* @returns A function that returns a part's XML with its drawings numbered after those of the parts before it
-*/
-var createDrawingNumbering = () => {
-	let lastId = 0;
-	return (xml) => {
-		const newIds = /* @__PURE__ */ new Map();
-		const drawings = [];
-		const ends = [];
-		for (const { 0: tag, 1: closing, 2: name, index: offset } of xml.matchAll(TAG$1)) {
-			var _ID$exec;
-			if (name === "wp:inline" || name === "wp:anchor") {
-				if (closing) drawings.pop();
-				else drawings.push(/* @__PURE__ */ new Map());
-				continue;
-			}
-			const shapes = drawings[drawings.length - 1];
-			const id = Number((_ID$exec = ID$1.exec(tag)) === null || _ID$exec === void 0 ? void 0 : _ID$exec[2]);
-			if (closing || !shapes || !Number.isInteger(id) || name === "pic:cNvPr" && id === 0) continue;
-			if (name === "a:stCxn" || name === "a:endCxn") {
-				ends.push({
-					offset,
-					shapes,
-					id
-				});
-				continue;
-			}
-			lastId++;
-			newIds.set(offset, lastId);
-			if (name !== "wp:docPr" && !shapes.has(id)) shapes.set(id, lastId);
-		}
-		for (const { offset, shapes, id } of ends) {
-			const shape = shapes.get(id);
-			if (shape !== void 0) newIds.set(offset, shape);
-		}
-		return newIds.size === 0 ? xml : xml.replace(TAG$1, (tag, _closing, _name, offset) => {
-			const id = newIds.get(offset);
-			return id === void 0 ? tag : tag.replace(ID$1, `$1id="${id}"`);
-		});
-	};
-};
-// src/export/packer/fit-text-ids.ts
-/**
-* Numbers the runs of a document that are fitted to a width on their own as it is packed.
-*
-* @module
-*/
-var TAG = /<w:fitText(?=[\s/>])[^>]*>/g;
-var ID = /(\sw:id=")(-\d+)(")/;
-/**
-* Creates a function that numbers the runs fitted to a width on their own (`w:fitText` without a group) in the parts
-* of a document, from -1 down, in the order they are written.
-*
-* Each such run is given an id when it is created, from one counter for the whole process, so no two runs share one.
-* Written as they are, the ids of a document would depend on the runs created before it. Word fits runs next to each
-* other with the same id together, so runs that had the same id still share one, and runs that didn't still don't.
-* The parts of a document, including its styles and lists, are numbered by the same function, one after the other.
-*
-* @returns A function that returns a part's XML with its runs numbered after those of the parts before it
-*/
-var createFitTextNumbering = () => {
-	const newIds = /* @__PURE__ */ new Map();
-	return (xml) => xml.replace(TAG, (tag) => tag.replace(ID, (_match, before, id, after) => {
-		var _newIds$get;
-		const newId = (_newIds$get = newIds.get(Number(id))) !== null && _newIds$get !== void 0 ? _newIds$get : -(newIds.size + 1);
-		newIds.set(Number(id), newId);
-		return `${before}${newId}${after}`;
-	}));
-};
 // src/export/packer/placeholders.ts
 /**
 * Placeholder module for the `{key}` tokens docx writes before it knows an image's or a list's id.
@@ -72169,7 +71718,7 @@ var xmlifyPackageParts = (file, prettify, from = 0) => {
 	return [...parts.flatMap(({ part, path }) => xmlifyPackagePart(file, part, path, prettify)), ...xmlifyPackageParts(file, prettify, from + parts.length)];
 };
 // src/export/packer/next-compiler.ts
-var _excluded$1 = ["PackageParts"];
+var _excluded = ["PackageParts"];
 /**
 * Compiles File objects into the files of OOXML-compliant packages.
 *
@@ -72212,7 +71761,7 @@ var Compiler = class {
 	* @returns The package's files by their paths, in the order they are zipped
 	*/
 	compile(file, prettifyXml, overrides = []) {
-		const _this$xmlifyFile = this.xmlifyFile(file, prettifyXml), { PackageParts: packageParts } = _this$xmlifyFile, xmlifiedFileMapping = _objectWithoutProperties(_this$xmlifyFile, _excluded$1);
+		const _this$xmlifyFile = this.xmlifyFile(file, prettifyXml), { PackageParts: packageParts } = _this$xmlifyFile, xmlifiedFileMapping = _objectWithoutProperties(_this$xmlifyFile, _excluded);
 		const xmlifiedFiles = Object.values(xmlifiedFileMapping).flatMap((obj) => Array.isArray(obj) ? obj : [obj]);
 		return new Map([
 			...xmlifiedFiles.map(({ path, data }) => [path, data]),
@@ -72273,10 +71822,6 @@ var Compiler = class {
 		const commentRelationshipCount = file.Comments.Relationships.RelationshipCount + 1;
 		const footnoteRelationshipCount = file.FootNotes.Relationships.RelationshipCount + 1;
 		const endnoteRelationshipCount = file.Endnotes.Relationships.RelationshipCount + 1;
-		const numberDrawings = createDrawingNumbering();
-		const numberBookmarks = createBookmarkNumbering();
-		const numberFitText = createFitTextNumbering();
-		const numberIds = (xml) => numberFitText(numberBookmarks(numberDrawings(xml)));
 		const documentMediaDatas = this.imageReplacer.getMediaData(documentXmlData, file.Media);
 		const commentMediaDatas = this.imageReplacer.getMediaData(commentXmlData, file.Media);
 		const footnoteMediaDatas = this.imageReplacer.getMediaData(footnoteXmlData, file.Media);
@@ -72302,7 +71847,7 @@ var Compiler = class {
 			},
 			Document: {
 				data: (() => {
-					const xmlData = this.imageReplacer.replace(numberIds(documentXmlData), documentMediaDatas, documentRelationshipCount);
+					const xmlData = this.imageReplacer.replace(documentXmlData, documentMediaDatas, documentRelationshipCount);
 					return this.numberingReplacer.replace(xmlData, file.Numbering.ConcreteNumbering);
 				})(),
 				path: "word/document.xml"
@@ -72320,7 +71865,7 @@ var Compiler = class {
 							encoding: "UTF-8"
 						}
 					});
-					return this.numberingReplacer.replace(numberFitText(xmlStyles), file.Numbering.ConcreteNumbering);
+					return this.numberingReplacer.replace(xmlStyles, file.Numbering.ConcreteNumbering);
 				})(),
 				path: "word/styles.xml"
 			},
@@ -72411,7 +71956,7 @@ var Compiler = class {
 					declaration: { encoding: "UTF-8" }
 				});
 				const mediaDatas = this.imageReplacer.getMediaData(tempXmlData, file.Media);
-				const xmlData = this.imageReplacer.replace(numberIds(tempXmlData), mediaDatas, 0);
+				const xmlData = this.imageReplacer.replace(tempXmlData, mediaDatas, 0);
 				return {
 					data: this.numberingReplacer.replace(xmlData, file.Numbering.ConcreteNumbering),
 					path: `word/header${index + 1}.xml`
@@ -72427,7 +71972,7 @@ var Compiler = class {
 					declaration: { encoding: "UTF-8" }
 				});
 				const mediaDatas = this.imageReplacer.getMediaData(tempXmlData, file.Media);
-				const xmlData = this.imageReplacer.replace(numberIds(tempXmlData), mediaDatas, 0);
+				const xmlData = this.imageReplacer.replace(tempXmlData, mediaDatas, 0);
 				return {
 					data: this.numberingReplacer.replace(xmlData, file.Numbering.ConcreteNumbering),
 					path: `word/footer${index + 1}.xml`
@@ -72463,7 +72008,7 @@ var Compiler = class {
 			},
 			FootNotes: {
 				data: (() => {
-					const xmlData = this.imageReplacer.replace(numberIds(footnoteXmlData), footnoteMediaDatas, footnoteRelationshipCount);
+					const xmlData = this.imageReplacer.replace(footnoteXmlData, footnoteMediaDatas, footnoteRelationshipCount);
 					return this.numberingReplacer.replace(xmlData, file.Numbering.ConcreteNumbering);
 				})(),
 				path: "word/footnotes.xml"
@@ -72487,7 +72032,7 @@ var Compiler = class {
 			},
 			Endnotes: {
 				data: (() => {
-					const xmlData = this.imageReplacer.replace(numberIds(endnoteXmlData), endnoteMediaDatas, endnoteRelationshipCount);
+					const xmlData = this.imageReplacer.replace(endnoteXmlData, endnoteMediaDatas, endnoteRelationshipCount);
 					return this.numberingReplacer.replace(xmlData, file.Numbering.ConcreteNumbering);
 				})(),
 				path: "word/endnotes.xml"
@@ -72526,7 +72071,7 @@ var Compiler = class {
 		}, file.Comments.IsEmpty ? {} : {
 			Comments: {
 				data: (() => {
-					const xmlData = this.imageReplacer.replace(numberIds(commentXmlData), commentMediaDatas, commentRelationshipCount);
+					const xmlData = this.imageReplacer.replace(commentXmlData, commentMediaDatas, commentRelationshipCount);
 					return this.numberingReplacer.replace(xmlData, file.Numbering.ConcreteNumbering);
 				})(),
 				path: "word/comments.xml"
@@ -72695,7 +72240,7 @@ var Compiler = class {
 		} : {}), {}, {
 			PackageParts: xmlifyPackageParts(file, prettify),
 			Numbering: {
-				data: numberFitText(stringifyXmlable(this.formatter.format(file.Numbering, {
+				data: stringifyXmlable(this.formatter.format(file.Numbering, {
 					viewWrapper: file.Document,
 					file,
 					stack: []
@@ -72705,7 +72250,7 @@ var Compiler = class {
 						standalone: "yes",
 						encoding: "UTF-8"
 					}
-				})),
+				}),
 				path: "word/numbering.xml"
 			},
 			ContentTypes: {
@@ -73095,7 +72640,7 @@ var Stream$1 = class Stream extends import_events.EventEmitter {
 		return dest;
 	}
 };
-// \0@oxc-project+runtime@0.160.0/helpers/esm/asyncToGenerator.js
+// \0@oxc-project+runtime@0.156.0/helpers/esm/asyncToGenerator.js
 function asyncGeneratorStep(n, t, e, r, o, a, c) {
 	try {
 		var i = n[a](c), u = i.value;
@@ -89909,7 +89454,7 @@ var lib = createCommonjsModule(function (module) {
   iconv.getEncoder = function getEncoder(encoding, options) {
     var codec = iconv.getCodec(encoding),
         encoder = new codec.encoder(options, codec);
-    if (codec.bomAware && options && options.addBOM) encoder = new bomHandling.PrependBOM(encoder);
+    if (codec.bomAware && options && options.addBOM) encoder = new bomHandling.PrependBOM(encoder, options);
     return encoder;
   };
 
@@ -110347,16 +109892,16 @@ fontkit.registerFormat(TrueTypeCollection);
 fontkit.registerFormat(DFont);
 
 var fontkit_es = /*#__PURE__*/Object.freeze({
-	__proto__: null,
-	default: fontkit
+    __proto__: null,
+    default: fontkit
 });
 
 const readFile = () => { throw new Error("fs is unavailable in browsers"); };var _browserFsStub = { readFile };
 
 var _browserFsStub$1 = /*#__PURE__*/Object.freeze({
-	__proto__: null,
-	default: _browserFsStub,
-	readFile: readFile
+    __proto__: null,
+    default: _browserFsStub,
+    readFile: readFile
 });
 
 export { ConvertError, convert, convertPptx, converters, registerConverter, wrapError };

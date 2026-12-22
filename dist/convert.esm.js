@@ -1,10 +1,9 @@
 /**
- * @fefeding/ppt-parser v1.0.37
+ * @fefeding/ppt-parser v1.0.38
  * PPTX文件解析与序列化核心库，纯TS编写，支持解析PPTX为JSON结构、JSON序列化为标准PPTX文件，无框架依赖
  * MIT License
  */
-import JSZip from 'jszip';
-import TinyColor from 'tinycolor2';
+import { pptxToStandard as pptxToStandard$1, presetShapePath } from '@fefeding/ppt-parser';
 import { StandardFonts, PDFDocument, rgb, pushGraphicsState, rectangle, clip, endPath, popGraphicsState, concatTransformationMatrix, setGraphicsState, setFillingColor, setStrokingColor, setLineWidth, setDashPattern, fillAndStroke, fill, stroke, moveTo, lineTo, appendBezierCurve, closePath } from 'pdf-lib';
 import 'marked';
 import 'parse5';
@@ -19931,6 +19930,86 @@ function wrapError(format, action, error) {
     });
 }
 
+function stripDataUrlPrefix(value) {
+    const match = /^data:[^,]*?(;base64)?,(.*)$/s.exec(value.trim());
+    if (match) {
+        if (!match[1])
+            return '';
+        return match[2];
+    }
+    return value.trim();
+}
+function isNodeBuffer(value) {
+    return typeof Buffer !== 'undefined' && Buffer.isBuffer(value);
+}
+function base64ToBytes(base64) {
+    const clean = base64.replace(/\s+/g, '');
+    if (!clean)
+        return new Uint8Array(0);
+    const globalAtob = globalThis.atob;
+    const binary = globalAtob
+        ? globalAtob(clean)
+        : Buffer.from(clean, 'base64').toString('binary');
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i) & 0xff;
+    }
+    return bytes;
+}
+function bytesToBase64(bytes) {
+    const globalBtoa = globalThis.btoa;
+    if (globalBtoa) {
+        let binary = '';
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+            binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunkSize)));
+        }
+        return globalBtoa(binary);
+    }
+    return Buffer.from(bytes).toString('base64');
+}
+async function toUint8Array(input) {
+    if (input == null) {
+        throw new TypeError('convert: 缺少输入数据');
+    }
+    if (typeof input === 'string') {
+        return base64ToBytes(stripDataUrlPrefix(input));
+    }
+    if (isNodeBuffer(input)) {
+        const buf = input;
+        return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+    }
+    if (input instanceof Uint8Array) {
+        return input;
+    }
+    if (ArrayBuffer.isView(input)) {
+        return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    }
+    if (input instanceof ArrayBuffer) {
+        return new Uint8Array(input);
+    }
+    const maybeBlob = input;
+    if (typeof maybeBlob.arrayBuffer === 'function') {
+        return new Uint8Array(await maybeBlob.arrayBuffer());
+    }
+    throw new TypeError('convert: 不支持的输入类型，请传入 ArrayBuffer / Uint8Array / Buffer / Blob / base64 字符串');
+}
+async function toArrayBuffer(input) {
+    if (typeof input === 'string') {
+        const bytes = base64ToBytes(stripDataUrlPrefix(input));
+        return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    }
+    if (input instanceof ArrayBuffer) {
+        return input;
+    }
+    if (isNodeBuffer(input)) {
+        const buf = input;
+        return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    }
+    const bytes = await toUint8Array(input);
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
 const MIME_BY_EXT = {
     png: 'image/png',
     jpg: 'image/jpeg',
@@ -22492,6 +22571,32 @@ async function pptxToPdf(input, options = {}) {
         resolveScheme = () => undefined;
     }
     return generatePdf({ pages, fonts, defaultSize: DEFAULT_FONT_SIZE }, {});
+}
+
+const FONT_FAMILY_ALIASES = {
+    'kaiti sc': ['STKaiti', 'KaiTi', '楷体', '楷体_GB2312', 'serif'],
+    'kaiti tc': ['STKaiti', 'KaiTi', '楷体', 'serif'],
+    'kaiti': ['STKaiti', 'KaiTi', '楷体', 'serif'],
+    'stkaiti': ['STKaiti', 'KaiTi', '楷体', 'serif'],
+    'songti sc': ['STSong', 'SimSun', '宋体', 'NSimSun', 'serif'],
+    'st song': ['STSong', 'SimSun', '宋体', 'serif'],
+    'heiti sc': ['STHeiti', 'SimHei', '黑体', 'Microsoft YaHei', 'sans-serif'],
+    'pingfang sc': ['Microsoft YaHei', '微软雅黑', 'sans-serif'],
+    'hiragino sans gb': ['Microsoft YaHei', '微软雅黑', 'sans-serif']
+};
+function fontFamilyStack(typeface, customAlias) {
+    const clean = (f) => String(f).trim().replace(/["';,()]/g, '').trim();
+    const valid = (f) => f && /^[A-Za-z0-9_\-\u0080-\uFFFF ]+$/.test(f);
+    const face = clean(typeface);
+    const isKaiti = face.toLowerCase().includes('kaiti');
+    const families = isKaiti
+        ? ['pptx-kaiti-latin', face, 'pptx-symbol', ...(FONT_FAMILY_ALIASES[face.toLowerCase()] ?? [])]
+        : [face, 'pptx-symbol', ...(FONT_FAMILY_ALIASES[face.toLowerCase()] ?? [])];
+    return families.filter(valid).join(', ');
+}
+function textRotationDeg(rotation, flipH, flipV) {
+    const mirrored = Boolean(flipH) !== Boolean(flipV);
+    return mirrored ? 0 : rotation;
 }
 
 const FONT_STACK = "'Microsoft YaHei','微软雅黑','PingFang SC','Hiragino Sans GB','Source Han Sans SC'," +
