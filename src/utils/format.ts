@@ -47,6 +47,20 @@ export function fontFamilyStack(typeface: string, customAlias?: string): string 
     return families.filter(valid).join(', ');
 }
 
+/**
+ * 文字应使用的旋转角度（度）。
+ *
+ * a:xfrm@rot 与 flipH/flipV 共同组成形状变换 R(rot)·Fh·Fv；PowerPoint/WPS
+ * 只把翻转作用于形状几何，文字始终保持可读（不作镜像）。当恰好只有一个翻转时，
+ * 净变换是一次镜像（det = -1），不含独立的旋转分量，因此文字必须保持正立：
+ * 典型例子是 WPS 导出的 `rot="10800000" flipV="1"` 标签，若照搬 rot 会得到 180° 倒置文字。
+ * 无翻转或双翻转（等价于 180° 旋转）时，文字仍随 rot 一起旋转。
+ */
+export function textRotationDeg(rotation: number, flipH?: boolean, flipV?: boolean): number {
+    const mirrored = Boolean(flipH) !== Boolean(flipV);
+    return mirrored ? 0 : rotation;
+}
+
 /** HTML 转义 */
 export function escapeHtml(s: unknown): string {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>

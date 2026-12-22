@@ -27,7 +27,7 @@ import type {
 } from '../..';
 import type { DocInput } from '../core/input';
 import { wrapError } from '../core/errors';
-import { fontFamilyStack } from '../../utils/format';
+import { fontFamilyStack, textRotationDeg } from '../../utils/format';
 import {
     DASH_PATTERNS,
     flipOn,
@@ -813,7 +813,9 @@ function textToHtml(el: PptxTextElement): string {
         el.textDirection && el.textDirection !== 'horz'
             ? 'writing-mode:vertical-rl;text-orientation:upright;'
             : '';
-    const rot = el.rotation ? ` transform:rotate(${num(el.rotation)}deg);` : '';
+    // 翻转只作用于形状几何，文字不镜像；单一翻转时净变换为纯镜像，文字保持正立
+    const textRot = textRotationDeg(el.rotation || 0, flipOn(el.flipH), flipOn(el.flipV));
+    const rot = textRot ? ` transform:rotate(${num(textRot)}deg);` : '';
     out.push(
         `<div class="jt-text" style="left:${num(el.x)}px;top:${num(el.y)}px;width:${num(el.width)}px;` +
             `height:${num(el.height)}px;justify-content:${justify};${padding}white-space:${whiteSpace};` +

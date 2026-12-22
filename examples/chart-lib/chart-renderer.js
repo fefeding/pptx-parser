@@ -73,19 +73,17 @@ export class ChartRenderer {
             return;
         }
 
-        // 准备 ECharts 配置
-        const option = this.prepareEChartsOption(chartInfo);
-        if (!option) {
-            return;
-        }
-
         // 容器可能尚未完成布局（clientWidth/clientHeight 为 0），
         // 此时 echarts.init 会创建 0x0 画布并告警。
         // 延迟到容器有可测量尺寸时再初始化；若仍无尺寸则兜底使用默认尺寸，保证图表可见。
+        // 数据标签的可用宽度依赖真实柱宽，故配置也在拿到尺寸后构建。
         const doInit = () => {
             const w = chartElement.clientWidth;
             const h = chartElement.clientHeight;
             const hasSize = w > 0 && h > 0;
+            const viewport = hasSize ? { width: w, height: h } : undefined;
+            const option = this.prepareEChartsOption(chartInfo, viewport);
+            if (!option) return;
             const chart = hasSize
                 ? echarts.init(chartElement)
                 : echarts.init(chartElement, null, {
@@ -96,9 +94,14 @@ export class ChartRenderer {
             // 设置配置
             chart.setOption(option);
 
-            // 启用窗口大小调整
+            // 启用窗口大小调整：柱宽变化后重算数据标签的折行宽度
             window.addEventListener('resize', () => {
                 chart.resize();
+                const next = this.prepareEChartsOption(chartInfo, {
+                    width: chartElement.clientWidth,
+                    height: chartElement.clientHeight
+                });
+                if (next?.series) chart.setOption({ series: next.series });
             });
 
             // 容器后续获得真实尺寸时重新适配
@@ -125,9 +128,10 @@ export class ChartRenderer {
     /**
      * 准备 ECharts 配置
      * @param {Object} chartInfo - 图表信息
+     * @param {Object} [viewport] - 图表容器实际尺寸（px），用于按柱宽计算数据标签折行宽度
      * @returns {Object} ECharts 配置对象
      */
-    prepareEChartsOption(chartInfo) {
+    prepareEChartsOption(chartInfo, viewport) {
         const chartData = chartInfo.data;
         const pptxType = chartInfo.type;
 
@@ -170,7 +174,7 @@ export class ChartRenderer {
                 trigger: isPieChart ? 'item' : 'axis'
             },
             legend: this.getLegendConfig(chartInfo),
-            series: this.prepareSeries(chartInfo, chartType)
+            series: this.prepareSeries(chartInfo, chartType, viewport)
         };
 
         // 应用图表背景
@@ -485,15 +489,17 @@ export class ChartRenderer {
         const chartArea = chartInfo.style?.chartArea;
         const hasTitle = chartInfo.title || chartInfo.style?.title;
 
-        // 默认边距 - 减少左右边距让图表铺满
-        // 轴标签/图例都隐藏时（PPTX 常用外部文本框代替），绘图区应铺满整个图表框
+        // 默认边距
+        // 轴标签/图例都隐藏时（PPTX 常用外部文本框代替），绘图区没有标签占位，
+        // 但仍须遵循 OOXML 的默认 plotArea 布局（无 c:layout 时约 x=11%、w=77%、y=10%、h=76%）。
+        // 直接把绘图区铺满会让柱宽比 WPS/PowerPoint 大约 25%，数据标签也不会在窄柱内折行。
         const axesHidden = chartInfo.style?.categoryAxis?.showLabels === false
             && chartInfo.style?.valueAxis?.showLabels === false
             && !this.isLegendVisible(chartInfo);
-        let top = axesHidden ? '5%' : '15%';
-        let bottom = axesHidden ? '5%' : '10%';
-        let left = axesHidden ? '1%' : '3%';
-        let right = axesHidden ? '1%' : '3%';
+        let top = axesHidden ? '10%' : '15%';
+        let bottom = axesHidden ? '14%' : '10%';
+        let left = axesHidden ? '11%' : '3%';
+        let right = axesHidden ? '12%' : '3%';
 
         // 根据图例位置调整
         const legendPosition = this.getLegendPosition(chartInfo);
@@ -554,9 +560,10 @@ export class ChartRenderer {
      * 准备系列数据
      * @param {Object} chartInfo - 图表信息
      * @param {string} echartsType - ECharts 图表类型
+     * @param {Object} [viewport] - 图表容器实际尺寸（px）
      * @returns {Array} 系列配置数组
      */
-    prepareSeries(chartInfo, echartsType) {
+    prepareSeries(chartInfo, echartsType, viewport) {
         const chartData = chartInfo.data;
         const isPieChart = echartsType === 'pie';
         const isAreaChart = chartInfo.type === 'areaChart' || chartInfo.type === 'area3DChart';
@@ -564,6 +571,7 @@ export class ChartRenderer {
         // 堆叠 / 百分比堆叠：同一 stack 名使系列堆叠
         const stackName = (chartStyle.grouping === 'stacked' || chartStyle.grouping === 'percentStacked')
             ? 'total' : undefined;
+        const barPx = this.getBarPixelWidth(chartInfo, echartsType, viewport);
 
         if (!Array.isArray(chartData)) {
             console.error('Chart data is not an array');
@@ -650,7 +658,20 @@ export class ChartRenderer {
                 };
                 if (dl.fontSize) seriesConfig.label.fontSize = dl.fontSize;
                 if (dl.fontFamily) seriesConfig.label.fontFamily = dl.fontFamily;
+                // c:txPr/a:defRPr 未声明 b 时 PPTX 默认非粗体；显式给出，
+                // 避免 canvas 继承主题/宿主样式而命中 pptx-kaiti-latin 的 Segoe Script Bold。
+                seriesConfig.label.fontWeight = dl.fontWeight || 'normal';
                 if (dl.color) seriesConfig.label.color = dl.color;
+                // WPS/PowerPoint 的 inside 标签是受柱宽约束的文本框，超过宽度会按字符折行
+                // （例如 8.2 排成 "8." / "2"）。ECharts 默认不折行，需显式给出文本宽度。
+                if ((posMap[dl.position] || '') === 'inside' && barPx > 0 && Number.isFinite(dl.fontSize)) {
+                    const inset = Math.max(2, dl.fontSize * 0.45);
+                    seriesConfig.label.width = Math.max(dl.fontSize, barPx - inset * 2);
+                    seriesConfig.label.overflow = 'breakAll';
+                    seriesConfig.label.align = 'center';
+                    seriesConfig.label.verticalAlign = 'middle';
+                    seriesConfig.label.lineHeight = dl.fontSize * 1.15;
+                }
             }
 
             // 柱宽：c:gapWidth 是间隙占柱宽的百分比，柱宽 = 类目带宽 / (1 + gapWidth/100)
@@ -678,6 +699,29 @@ export class ChartRenderer {
         const isPercent = fmt.indexOf('%') !== -1;
         const abs = Math.abs(v) * (isPercent ? 100 : 1);
         return (v < 0 ? '-' : '') + abs.toFixed(digits) + (isPercent ? '%' : '');
+    }
+
+    /**
+     * 估算单根柱子的像素宽度（仅柱状图、且有 c:gapWidth 与容器尺寸时可用）。
+     * ECharts 的 barWidth 百分比是相对类目带宽，c:gapWidth 是间隙占柱宽的百分比。
+     * @param {Object} chartInfo - 图表信息
+     * @param {string} echartsType - ECharts 图表类型
+     * @param {Object} [viewport] - 图表容器实际尺寸（px）
+     * @returns {number} 柱宽（px），无法计算时返回 0
+     */
+    getBarPixelWidth(chartInfo, echartsType, viewport) {
+        if (echartsType !== 'bar' || !viewport || !(viewport.width > 0)) return 0;
+        const gap = Number(chartInfo.style?.gapWidth);
+        if (!Number.isFinite(gap) || gap < 0) return 0;
+        const grid = this.getGridConfig(chartInfo);
+        const pct = (v) => {
+            const n = parseFloat(v);
+            return Number.isFinite(n) ? n / 100 : 0;
+        };
+        const plotW = viewport.width * (1 - pct(grid.left) - pct(grid.right));
+        const cats = this.getXAxisData(chartInfo).length;
+        if (!(plotW > 0) || !(cats > 0)) return 0;
+        return (plotW / cats) * (100 / (100 + gap));
     }
 
     /**
@@ -1463,7 +1507,11 @@ export class ChartRenderer {
             return;
         }
 
-        const option = this.prepareEChartsOption(newChartInfo);
+        const dom = chart.getDom?.();
+        const viewport = dom && dom.clientWidth > 0
+            ? { width: dom.clientWidth, height: dom.clientHeight }
+            : undefined;
+        const option = this.prepareEChartsOption(newChartInfo, viewport);
         if (option) {
             chart.setOption(option);
         }

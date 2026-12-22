@@ -17,12 +17,28 @@ import { PPTXXmlUtils } from './xml';
 import { PPTXStyleUtils } from './style';
 import { SLIDE_FACTOR, FONT_SIZE_FACTOR, RTL_LANGS_ARRAY, DINGBAT_UNICODE } from '../core/constants';
 import { genChart } from './chart';
+import { textRotationDeg } from './format';
 import TinyColor from 'tinycolor2';
 
 // 创建 tinycolor 工厂函数以保持向后兼容
 const tinycolor = (color: string, opts?: object) => new TinyColor(color, opts);
 let is_first_br = false;
 
+/**
+ * a:bodyPr 未显式声明 lIns/rIns/tIns/bIns 时的默认内边距（px）。
+ *
+ * 文本框沿用 OOXML 默认的左右 0.1in、上下 0.05in；形状内文字（type=shape/obj）
+ * 在 PowerPoint/WPS 中左右内边距更紧（0.05in）。若对形状文字也套 0.1in，
+ * 恰好铺满一行的短标签会被提前折行（例如 108px 圆角矩形里的 10pt「产业行业管家？」）。
+ * diagram 沿用原有的更小默认值。
+ */
+function defaultTextInsets(type: string) {
+    if (type === "diagram") {
+        return { l: 0.04 * 96, t: 0.02 * 96, r: 0.04 * 96, b: 0.02 * 96 };
+    }
+    const lr = (type === "shape" || type === "obj") ? 0.05 * 96 : 0.1 * 96;
+    return { l: lr, t: 0.05 * 96, r: lr, b: 0.05 * 96 };
+}
 
 
 function getTextWidth(html: string) {
@@ -77,10 +93,14 @@ function getTextWidth(html: string) {
             // 获取bodyPr的内边距设置
             // OOXML a:xfrm@rot 作用于整个形状，文字应随形状一起旋转。
             // 形状轮廓由外层 <svg> 的 rotate 负责，文字是独立 DOM，需单独补一份旋转。
+            // flipH/flipV 只影响几何、不影响文字，单一翻转时净变换为纯镜像，文字保持正立。
             let shapeRotation = "";
             if (type !== "table") {
                 const rotAttr = PPTXXmlUtils.getTextByPathList(spNode, ["p:spPr", "a:xfrm", "attrs", "rot"]);
-                const rotDeg = PPTXXmlUtils.angleToDegrees(rotAttr as any);
+                const xfrmAttrs = PPTXXmlUtils.getTextByPathList(spNode, ["p:spPr", "a:xfrm", "attrs"]);
+                const isFlipH = xfrmAttrs?.flipH === "1" || xfrmAttrs?.flipH === "true";
+                const isFlipV = xfrmAttrs?.flipV === "1" || xfrmAttrs?.flipV === "true";
+                const rotDeg = textRotationDeg(PPTXXmlUtils.angleToDegrees(rotAttr as any), isFlipH, isFlipV);
                 if (rotDeg !== 0) {
                     shapeRotation = `transform: rotate(${rotDeg}deg); transform-origin: center;`;
                 }
@@ -178,13 +198,14 @@ function getTextWidth(html: string) {
                             
                 // 计算内边距像素值
                 let lInsPx, rInsPx;
+                const defaultInsets = defaultTextInsets(type);
                 if (type === "table") {
                     // 对于表格，如果没有明确设置内边距，则使用0
                     lInsPx = lIns ? (parseInt(lIns) * SLIDE_FACTOR) : 0;
                     rInsPx = rIns ? (parseInt(rIns) * SLIDE_FACTOR) : 0;
                 } else {
-                    lInsPx = lIns ? (parseInt(lIns) * SLIDE_FACTOR) : (type === "diagram" ? 0.04 * 96 : 0.1 * 96);
-                    rInsPx = rIns ? (parseInt(rIns) * SLIDE_FACTOR) : (type === "diagram" ? 0.04 * 96 : 0.1 * 96);
+                    lInsPx = lIns ? (parseInt(lIns) * SLIDE_FACTOR) : defaultInsets.l;
+                    rInsPx = rIns ? (parseInt(rIns) * SLIDE_FACTOR) : defaultInsets.r;
                 }
                             
                 // 如果明确设置了lIns="0"或rIns="0"，则不应用默认值
@@ -464,21 +485,9 @@ function getTextWidth(html: string) {
             // 1 inch = 914400 EMU, 1 inch = 96px, 所以 1 EMU = 96/914400 px ≈ 0.000105 px
             // 如果没有设置内边距，使用默认值：
             // - diagram 类型使用更小的默认值，使其更接近原始 PPT 效果
-            // - 其他类型：tIns 和 bIns 默认值为 0.05 inch = 45720 EMU ≈ 4.8px
-            // - 其他类型：lIns 和 rIns 默认值为 0.1 inch = 91440 EMU ≈ 9.6px
-            let defaultLIns, defaultTIns, defaultRIns, defaultBIns;
-            if (type === "diagram") {
-                // diagram 类型使用更小的默认内边距
-                defaultLIns = 0.04 * 96;  // 0.04 inch ≈ 3.84px
-                defaultTIns = 0.02 * 96;  // 0.02 inch ≈ 1.92px
-                defaultRIns = 0.04 * 96;  // 0.04 inch ≈ 3.84px
-                defaultBIns = 0.02 * 96;  // 0.02 inch ≈ 1.92px
-            } else {
-                defaultLIns = 0.1 * 96;   // 0.1 inch ≈ 9.6px
-                defaultTIns = 0.05 * 96;  // 0.05 inch ≈ 4.8px
-                defaultRIns = 0.1 * 96;   // 0.1 inch ≈ 9.6px
-                defaultBIns = 0.05 * 96;  // 0.05 inch ≈ 4.8px
-            }
+            // - 形状文字（shape/obj）左右更紧，避免恰好铺满一行的短标签被提前折行
+            // - 文本框：tIns/bIns 默认 0.05 inch ≈ 4.8px，lIns/rIns 默认 0.1 inch ≈ 9.6px
+            const { l: defaultLIns, t: defaultTIns, r: defaultRIns, b: defaultBIns } = defaultTextInsets(type);
 
             let lInsPx = lIns ? (parseInt(lIns) * SLIDE_FACTOR).toFixed(2) : defaultLIns.toFixed(2);
             let tInsPx = tIns ? (parseInt(tIns) * SLIDE_FACTOR).toFixed(2) : defaultTIns.toFixed(2);
