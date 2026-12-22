@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ChartRenderer } from '../examples/chart-lib/chart-renderer.js';
+import { pptxToHtml } from '../src/index';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WEALTH = path.resolve(__dirname, '../examples', '财富管理业绩总览-段落合并版(1).pptx');
 
 describe('chart-renderer 选项构建', () => {
   const r = new ChartRenderer();
@@ -65,6 +72,54 @@ describe('chart-renderer 选项构建', () => {
     expect(bad?.series).toHaveLength(1); // 只有原 series，点数不足不生成趋势线
     expect(bad?.series?.[1]).toBeUndefined();
   });
+  it('无轴标签/图例时遵循 OOXML 默认 plotArea 边距', () => {
+    const info = {
+      chartId: 'grid', type: 'barChart', title: '',
+      data: [{ key: 'S', values: [{ y: 1 }, { y: 2 }] }],
+      style: {
+        categoryAxis: { showLabels: false },
+        valueAxis: { showLabels: false },
+        gapWidth: 140
+      }
+    };
+    expect(r.getGridConfig(info as any)).toEqual({
+      left: '11%', right: '12%', top: '10%', bottom: '14%', containLabel: true
+    });
+  });
+
+  it('inside 数据标签按柱宽折行并保留非粗体字形', () => {
+    const info = {
+      chartId: 'lbl', type: 'barChart', title: '',
+      data: [{ key: 'S', values: [{ y: 4.9 }, { y: 8.2 }] }],
+      style: { categoryAxis: { showLabels: false }, valueAxis: { showLabels: false }, gapWidth: 140 },
+      dataLabels: {
+        showValue: true, position: 'ctr', numberFormat: '0.0;-0.0;;',
+        fontSize: 9.333333333333332, fontFamily: 'Kaiti SC, STKaiti',
+        fontWeight: 'normal', color: '#161616'
+      }
+    };
+    const viewport = { width: 131.9, height: 120.2 };
+    const barPx = r.getBarPixelWidth(info as any, 'bar', viewport);
+    expect(barPx).toBeCloseTo(21.16, 1);
+    const label = r.prepareEChartsOption(info as any, viewport)?.series?.[0]?.label;
+    expect(label.fontWeight).toBe('normal');
+    expect(label.overflow).toBe('breakAll');
+    expect(label.align).toBe('center');
+    expect(label.width).toBeCloseTo(12.76, 1);
+    // 无容器尺寸时不做折行，保持其它调用方行为不变
+    const plain = r.prepareEChartsOption(info as any)?.series?.[0]?.label;
+    expect(plain.overflow).toBeUndefined();
+  });
+
+  it('c:dLbls 未声明粗体时数据标签使用 normal 字重', async () => {
+    if (!fs.existsSync(WEALTH)) return;
+    const res: any = await pptxToHtml(fs.readFileSync(WEALTH), { mediaProcess: false } as any);
+    expect(res.charts[1].dataLabels.fontWeight).toBeUndefined();
+    const opt = r.prepareEChartsOption(res.charts[1], { width: 131.9, height: 120.2 });
+    expect(opt?.series?.[0]?.label?.fontWeight).toBe('normal');
+    expect(opt?.series?.[0]?.label?.overflow).toBe('breakAll');
+  });
+
   it('stock 生成蜡烛 series', () => {
     const info = {
       chartId: 'c2', type: 'stockChart', title: '',

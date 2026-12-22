@@ -155,6 +155,8 @@ function collectChartEntries(chartSpace: any, chart: any, plotArea: any, warpObj
         if (defRPr) {
             const sz = PPTXXmlUtils.getTextByPathList(defRPr, ["attrs", "sz"]);
             if (sz !== undefined) dataLabels.fontSize = Number(sz) / 100 * FONT_SIZE_FACTOR;
+            const bold = PPTXXmlUtils.getTextByPathList(defRPr, ["attrs", "b"]);
+            if (bold !== undefined) dataLabels.fontWeight = (bold === "1" || bold === "true") ? "bold" : "normal";
             const typeface = PPTXXmlUtils.getTextByPathList(defRPr, ["a:latin", "attrs", "typeface"]);
             if (typeface) dataLabels.fontFamily = fontFamilyStack(String(typeface));
             const clr = PPTXXmlUtils.getTextByPathList(defRPr, ["a:solidFill", "a:srgbClr", "attrs", "val"]);

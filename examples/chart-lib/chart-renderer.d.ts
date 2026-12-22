@@ -39,6 +39,18 @@ export class ChartRenderer {
      * 在指定容器内按 ID 查找图表占位元素
      */
     findChartElement(chartId: string, container?: HTMLElement | null): HTMLElement | null;
+
+    /**
+     * 构建 ECharts option
+     * @param viewport - 图表容器实际尺寸（px），用于按柱宽计算数据标签折行宽度
+     */
+    prepareEChartsOption(chartInfo: ChartInfo, viewport?: { width: number; height: number }): Record<string, any> | null;
+
+    /** 计算绘图区（grid）边距 */
+    getGridConfig(chartInfo: ChartInfo): Record<string, string | boolean>;
+
+    /** 估算单根柱子的像素宽度，无法计算时返回 0 */
+    getBarPixelWidth(chartInfo: ChartInfo, echartsType: string, viewport?: { width: number; height: number }): number;
 }
 
 /** 默认共享实例 */

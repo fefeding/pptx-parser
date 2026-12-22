@@ -1790,6 +1790,10 @@ function fontFamilyStack(typeface, customAlias) {
         : [face, 'pptx-symbol', ...(FONT_FAMILY_ALIASES[face.toLowerCase()] ?? [])];
     return families.filter(valid).join(', ');
 }
+function textRotationDeg(rotation, flipH, flipV) {
+    const mirrored = Boolean(flipH) !== Boolean(flipV);
+    return mirrored ? 0 : rotation;
+}
 function escapeHtml(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -4935,6 +4939,13 @@ const PPTXStyleUtils = {
 
 const tinycolor$1 = (color, opts) => new TinyColor(color, opts);
 let is_first_br = false;
+function defaultTextInsets(type) {
+    if (type === "diagram") {
+        return { l: 0.04 * 96, t: 0.02 * 96, r: 0.04 * 96, b: 0.02 * 96 };
+    }
+    const lr = (type === "shape" || type === "obj") ? 0.05 * 96 : 0.1 * 96;
+    return { l: lr, t: 0.05 * 96, r: lr, b: 0.05 * 96 };
+}
 function getTextWidth(html) {
     if (typeof document === 'undefined')
         return 0;
@@ -4978,7 +4989,10 @@ async function genTextBody(textBodyNode, spNode, slideLayoutSpNode, slideMasterS
     let shapeRotation = "";
     if (type !== "table") {
         const rotAttr = PPTXXmlUtils.getTextByPathList(spNode, ["p:spPr", "a:xfrm", "attrs", "rot"]);
-        const rotDeg = PPTXXmlUtils.angleToDegrees(rotAttr);
+        const xfrmAttrs = PPTXXmlUtils.getTextByPathList(spNode, ["p:spPr", "a:xfrm", "attrs"]);
+        const isFlipH = xfrmAttrs?.flipH === "1" || xfrmAttrs?.flipH === "true";
+        const isFlipV = xfrmAttrs?.flipV === "1" || xfrmAttrs?.flipV === "true";
+        const rotDeg = textRotationDeg(PPTXXmlUtils.angleToDegrees(rotAttr), isFlipH, isFlipV);
         if (rotDeg !== 0) {
             shapeRotation = `transform: rotate(${rotDeg}deg); transform-origin: center;`;
         }
@@ -5051,13 +5065,14 @@ async function genTextBody(textBodyNode, spNode, slideLayoutSpNode, slideMasterS
         let lIns = PPTXXmlUtils.getTextByPathList(textBodyNode, ["a:bodyPr", "attrs", "lIns"]);
         let rIns = PPTXXmlUtils.getTextByPathList(textBodyNode, ["a:bodyPr", "attrs", "rIns"]);
         let lInsPx, rInsPx;
+        const defaultInsets = defaultTextInsets(type);
         if (type === "table") {
             lInsPx = lIns ? (parseInt(lIns) * SLIDE_FACTOR$1) : 0;
             rInsPx = rIns ? (parseInt(rIns) * SLIDE_FACTOR$1) : 0;
         }
         else {
-            lInsPx = lIns ? (parseInt(lIns) * SLIDE_FACTOR$1) : (type === "diagram" ? 0.04 * 96 : 0.1 * 96);
-            rInsPx = rIns ? (parseInt(rIns) * SLIDE_FACTOR$1) : (type === "diagram" ? 0.04 * 96 : 0.1 * 96);
+            lInsPx = lIns ? (parseInt(lIns) * SLIDE_FACTOR$1) : defaultInsets.l;
+            rInsPx = rIns ? (parseInt(rIns) * SLIDE_FACTOR$1) : defaultInsets.r;
         }
         if (lIns === "0")
             lInsPx = 0;
@@ -5257,19 +5272,7 @@ function getBodyPrPadding(textBodyNode, type, anchor, rotationStyle) {
     let rIns = PPTXXmlUtils.getTextByPathList(textBodyNode, ["a:bodyPr", "attrs", "rIns"]);
     let bIns = PPTXXmlUtils.getTextByPathList(textBodyNode, ["a:bodyPr", "attrs", "bIns"]);
     if (type !== "table") {
-        let defaultLIns, defaultTIns, defaultRIns, defaultBIns;
-        if (type === "diagram") {
-            defaultLIns = 0.04 * 96;
-            defaultTIns = 0.02 * 96;
-            defaultRIns = 0.04 * 96;
-            defaultBIns = 0.02 * 96;
-        }
-        else {
-            defaultLIns = 0.1 * 96;
-            defaultTIns = 0.05 * 96;
-            defaultRIns = 0.1 * 96;
-            defaultBIns = 0.05 * 96;
-        }
+        const { l: defaultLIns, t: defaultTIns, r: defaultRIns, b: defaultBIns } = defaultTextInsets(type);
         let lInsPx = lIns ? (parseInt(lIns) * SLIDE_FACTOR$1).toFixed(2) : defaultLIns.toFixed(2);
         let tInsPx = tIns ? (parseInt(tIns) * SLIDE_FACTOR$1).toFixed(2) : defaultTIns.toFixed(2);
         let rInsPx = rIns ? (parseInt(rIns) * SLIDE_FACTOR$1).toFixed(2) : defaultRIns.toFixed(2);
@@ -14107,6 +14110,9 @@ function collectChartEntries(chartSpace, chart, plotArea, warpObj) {
             const sz = PPTXXmlUtils.getTextByPathList(defRPr, ["attrs", "sz"]);
             if (sz !== undefined)
                 dataLabels.fontSize = Number(sz) / 100 * FONT_SIZE_FACTOR;
+            const bold = PPTXXmlUtils.getTextByPathList(defRPr, ["attrs", "b"]);
+            if (bold !== undefined)
+                dataLabels.fontWeight = (bold === "1" || bold === "true") ? "bold" : "normal";
             const typeface = PPTXXmlUtils.getTextByPathList(defRPr, ["a:latin", "attrs", "typeface"]);
             if (typeface)
                 dataLabels.fontFamily = fontFamilyStack(String(typeface));
@@ -28230,5 +28236,5 @@ function extractSlideTiming(slideContent) {
     return { advanceTime: parsed.advanceTime, animations };
 }
 
-export { ANIM_CLASSES, ANIM_DIRECTIONS, ANIM_TRIGGERS, ANIM_TYPES, CHART_TYPES, EditorStore, FONT_LIST, FONT_SIZES, LAYOUTS, PPTXComposer, PPTXShapeUtils, SHAPES, SLIDE_SIZES, THEMES, TRANSITIONS, TRANSITION_SPEEDS, absoluteElementRect, animDurationMs, applyTextStyle, base64ToBytes, bboxOf, buildSlideFromLayout, buildThemeXml, bytesToBase64, clamp, clone, createActions, createAudioElement, createChartElement, createDoc, createGroupElement, createImageElement, createParagraph, createShapeElement, createSlide, createStarterDoc, createStore, createTableElement, createTextElement, createVideoElement, pptxToHtml as default, defaultMediaPoster, docFromPptx, docToPptx, editPptx, effectMargin, elementRect, elementToPptx, escapeHtml, extOfDataUrl, extractDiagramNodes, fontFamilyStack, getTheme, hexToRgb, inToPx, inferDiagramType, jsonToPptx, layoutElements, luminance, mixHex, normalizeBulletIn, normalizeBulletOut, normalizeColor, normalizeDoc, normalizeElement, pptxToFiles, pptxToHtml, pptxToJson, pptxToStandard, presetShapePath, ptToPx, pxToPt, relayoutDiagram, renderChartSVG, rgbToHex, rotatePoint, rotatedRect, round, setActiveTheme, shade, shapeStyle, slideToPptx, snapBox, stripDataUrl, syncTableStyle, uid, unionBBox, updateDiagramTexts, withAlpha };
+export { ANIM_CLASSES, ANIM_DIRECTIONS, ANIM_TRIGGERS, ANIM_TYPES, CHART_TYPES, EditorStore, FONT_LIST, FONT_SIZES, LAYOUTS, PPTXComposer, PPTXShapeUtils, SHAPES, SLIDE_SIZES, THEMES, TRANSITIONS, TRANSITION_SPEEDS, absoluteElementRect, animDurationMs, applyTextStyle, base64ToBytes, bboxOf, buildSlideFromLayout, buildThemeXml, bytesToBase64, clamp, clone, createActions, createAudioElement, createChartElement, createDoc, createGroupElement, createImageElement, createParagraph, createShapeElement, createSlide, createStarterDoc, createStore, createTableElement, createTextElement, createVideoElement, pptxToHtml as default, defaultMediaPoster, docFromPptx, docToPptx, editPptx, effectMargin, elementRect, elementToPptx, escapeHtml, extOfDataUrl, extractDiagramNodes, fontFamilyStack, getTheme, hexToRgb, inToPx, inferDiagramType, jsonToPptx, layoutElements, luminance, mixHex, normalizeBulletIn, normalizeBulletOut, normalizeColor, normalizeDoc, normalizeElement, pptxToFiles, pptxToHtml, pptxToJson, pptxToStandard, presetShapePath, ptToPx, pxToPt, relayoutDiagram, renderChartSVG, rgbToHex, rotatePoint, rotatedRect, round, setActiveTheme, shade, shapeStyle, slideToPptx, snapBox, stripDataUrl, syncTableStyle, textRotationDeg, uid, unionBBox, updateDiagramTexts, withAlpha };
 //# sourceMappingURL=ppt-parser.esm.js.map
